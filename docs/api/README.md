@@ -11,6 +11,7 @@ Generated from the docstrings of the Python modules and the header comments of t
 | Module | Summary |
 |---|---|
 | [`manager.py`](tools/sahyadri_manager/manager.md) | sahyadri\_manager: runs the Sahyadri pipeline for many runs from the pawna head node, with a web page. |
+| [`static_snapshot.py`](tools/sahyadri_manager/static_snapshot.md) | Make a read-only, static copy of the run manager's page, to be put on a web server. |
 
 ## `tools/`
 

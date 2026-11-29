@@ -50,6 +50,16 @@ The page is served on a Unix socket, `~/.sahyadri_mgr/gui.sock`. The socket's di
 users on the head node cannot reach it. The tunnel forwards it to the Mac. If you close the Mac, only the page goes
 away: the manager keeps working.
 
+## Read-only snapshot on a web page
+
+`static_snapshot.py --out DIR` (Mac) reads the manager's page, state and P(k) plots over ssh (`curl --unix-socket`,
+read only, nothing installed on pawna) and writes a static copy: `index.html` (the same page, reading `state.json`,
+actions and job logs disabled, `noindex`), the redacted `state.json` (no raw log, no budgets table, no job log paths, no
+user names; newest 40 events and actions per run) and `plots/`. Publish it with `deploy_sahyadri_manager.sh` in the
+website directory (rsync of that folder only, to `public_html/sahyadri_manager/`, never linked from the site and not
+part of its normal `deploy.sh`). The page is public to anyone who has the URL. The copy is as new as the last run of
+the script; the page re-reads `state.json` every two minutes.
+
 ## How it waits
 
 - **Events.** Every job writes its own event file, `<SCRATCH>/state/<stem>/r<real>/events/*.jsonl`. It records
