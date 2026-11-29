@@ -60,6 +60,29 @@ website directory (rsync of that folder only, to `public_html/sahyadri_manager/`
 part of its normal `deploy.sh`). The page is public to anyone who has the URL. The copy is as new as the last run of
 the script; the page re-reads `state.json` every two minutes.
 
+### Hourly refresh on the Mac (launchd)
+
+The page is refreshed by a launchd user agent on the Mac, once an hour (set up 29 Nov 2026).
+
+- **Why not in `~/Documents`.** A launchd job cannot read `~/Documents` (macOS privacy protection, TCC: exit 126,
+  "Operation not permitted"). The job therefore runs from `~/.sahyadri_snapshot/` (mode 0700), which holds a copy of
+  `static_snapshot.py`, a copy of `deploy_sahyadri_manager.sh` whose `SNAPSHOT` default points to that copy, and the
+  output folder `sahyadri_manager/`. The original script in `~/Documents/mywebsite` still works by hand.
+- **The job.** `~/Library/LaunchAgents/local.sahyadri-manager-snapshot.plist`: `/bin/bash
+  ~/.sahyadri_snapshot/deploy_sahyadri_manager.sh -y`, `StartInterval` 3600 s, `RunAtLoad` false, `PATH`
+  `/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`, stdout and stderr appended to
+  `~/Library/Logs/sahyadri-manager-snapshot.log`. It needs the Mac awake and online (a missed run happens on wake) and
+  ssh to pawna and to sites.tifr.res.in without a password prompt (`BatchMode`). If pawna cannot be read the script
+  stops before the upload, so the previous page stays.
+- **After changing `static_snapshot.py` in the repo**, copy it: `cp tools/sahyadri_manager/static_snapshot.py
+  ~/.sahyadri_snapshot/`. The scheduled job does not follow the repo.
+- **Stop / start.** `launchctl bootout gui/$(id -u)/local.sahyadri-manager-snapshot`;
+  `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.sahyadri-manager-snapshot.plist`;
+  state: `launchctl print gui/$(id -u)/local.sahyadri-manager-snapshot`. Run once now: `launchctl kickstart
+  gui/$(id -u)/local.sahyadri-manager-snapshot`.
+- **Checked.** A kickstarted run on 29 Nov read pawna, uploaded and exited 0 (51 runs, 2 plots; the other 4 runs
+  list P(k) files that no longer exist, so no plot).
+
 ## How it waits
 
 - **Events.** Every job writes its own event file, `<SCRATCH>/state/<stem>/r<real>/events/*.jsonl`. It records
