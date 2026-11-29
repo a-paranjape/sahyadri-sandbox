@@ -11,7 +11,7 @@ cd "$HALO_DIR" || exit 1
 # (at most the size of the ASCII trees/tree_*.dat) plus FITS_NPROC halo snapshots in flight (each at most its
 # out_<snap>.trees), +20 %. On pawna /var/tmp is shared with the simulations' staged I/O.
 _J=${PBS_JOBID%%.*}; _J=${_J:-$$}
-_need=$(( ( $(stat -c %s trees/tree_*.dat 2>/dev/null | awk '{s+=$1} END {print s+0}') + FITS_NPROC * $(ls -S out_*.trees 2>/dev/null | head -1 | xargs -r stat -c %s 2>/dev/null || echo 0) ) * 12 / 10 ))
+_need=$(( ( $(stat -c %s trees/tree_*.dat 2>/dev/null | awk '{s+=$1} END {printf "%.0f", s}') + FITS_NPROC * $(ls -S out_*.trees 2>/dev/null | head -1 | xargs -r stat -c %s 2>/dev/null || echo 0) ) * 12 / 10 ))
 _free=$(df -B1 --output=avail /var/tmp 2>/dev/null | tail -1)
 if [ -n "$_free" ] && [ "$_free" -gt "$_need" ]; then
   TMP=/var/tmp/${USER}_fits_$_J
