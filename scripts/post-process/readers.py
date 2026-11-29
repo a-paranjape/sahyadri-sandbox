@@ -140,6 +140,8 @@ class SnapshotReader(Utilities,Paths):
             return None
         import glob
         hits = sorted(glob.glob(os.path.join(simdir, '**', '*.' + steps[self.snap] + '.s*.pkc'), recursive=True))
+        # lost_after_chk<K>.<job>/ holds the files of a rewound run (job_sim.pbs): never the snapshot of this output
+        hits = [h for h in hits if not any(d.startswith('lost_after_chk') for d in os.path.relpath(h, simdir).split(os.sep)[:-1])]
         prefixes = sorted({h[:h.rindex('.s', 0, h.rindex('.', 0, len(h) - 4))] for h in hits})
         if len(prefixes) > 1:
             raise Exception('several .pkc snapshots for step %s: %s' % (steps[self.snap], prefixes))
