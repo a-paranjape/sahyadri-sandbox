@@ -192,7 +192,7 @@ It is used in three places:
 
 The Nodes card also lists our directories in each node's `/var/tmp` (staging, Rockstar output) with size, age and
 whether a job still uses them: Rockstar output of a job still in PBS, or the stage of a run whose simulation runs
-there. A leftover can be deleted with its button. You type the directory name to confirm, the manager checks it is
+there. **Rescue leftovers** (a button per node, the node name typed as confirmation) goes through that node's directories that no job uses. A Rockstar output of a run's batch gets `rs_salvage.py --delete`: its finished snapshots are copied to the halo directory, so a rerun continues after them, and never over newer files of a later job. The directory is removed once every catalogue in it is in the halo directory. A run's stage is removed only if every file in it is already on NFS with the same size; otherwise it is kept and the missing files are listed. Anything in use, of an unknown job or run, or of a run with a Rockstar batch in PBS is kept. The results show under the node, and the node is probed again after. A leftover can also be deleted with its button. You type the directory name to confirm, the manager checks it is
 not in use and runs `rm -rf` on the node. A stage set aside after a killed job (`*.left.<job>`) may hold outputs
 that were never drained; look before deleting it.
 
@@ -293,7 +293,7 @@ maintenance gate's estimate of a Rockstar batch uses the jobs of that site, else
 | Rockstar covers every snapshot | `ctrees → vahc → fits → verify` (one afterok chain) |
 | verify passed | `archive` |
 | archive passed | waits: *Move scratch data to the trash* (button) |
-| a job fails or vanishes | automation of that run stops (red); *Retry* resubmits that stage (a Rockstar batch continues after its newest finished snapshot), *Acknowledge* clears it without resubmitting. A failed Rockstar batch is first resubmitted by itself `rs_auto_retry` times (1; counted per batch start, page: Simulation queue); only a further failure stops the run |
+| a job fails or vanishes | automation of that run stops (red); *Retry* resubmits that stage (a Rockstar batch continues after its newest finished snapshot), *Acknowledge* clears it without resubmitting. A failed Rockstar batch is first resubmitted by itself `rs_auto_retry` times (1; counted per batch start, page: Simulation queue); only a further failure stops the run. Before any Rockstar retry the manager first rescues the batch's finished snapshots from the node's local disk (`rs_salvage`, 1; `scripts/pkdgrav3_pipeline/rs_salvage.py` on the site's head or login node, reading the node over ssh, so a node whose NFS writes hang does not matter): the catalogues, the newest complete halo set, `rockstar.cfg` and `restart.cfg` go to the halo directory, the node's directory is removed, and the rerun continues after them. The run's card says what was rescued. A failed rescue (node down, nothing finished) only means the batch reruns from its start. It is stopped after `rs_salvage_max_h` (6) |
 
 ## What is kept
 

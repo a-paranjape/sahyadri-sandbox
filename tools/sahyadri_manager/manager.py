@@ -129,6 +129,10 @@ DEFAULT_CFG = dict(runs=[], heartbeat_s=1800, max_rockstar=1, lost_grace_s=180, 
                    # budget_check_min minutes (0 = only when a job is submitted or on the page's "read now")
                    budget_check_min=30,
                    rs_auto_retry=1,     # a failed Rockstar batch is resubmitted this many times by itself (see ZERO_OK)
+                   # before a failed Rockstar batch is resubmitted, its finished snapshots are copied from the
+                   # node's local disk to the halo directory (rs_salvage.py on the site's head/login node, not on
+                   # the node: its NFS client may be what hung), so the rerun continues; 0 = off
+                   rs_salvage=1, rs_salvage_max_h=6,
                    scratch_root='/user/shadab/sahyadri_scratch',
                    sites=dict(pegasus=dict(login='calam.shadab@pegasus.iucaa.in', data='calam.shadab@data.iucaa.in',
                                            scratch_root='/data/project/hpc2502016/shadab/sahyadri_scratch',
@@ -744,6 +748,10 @@ class MaintWait(Exception):
     """A submission refused because of a maintenance window of the site (the message says which and why)."""
 
 
+class SalvageWait(MaintWait):
+    """A Rockstar retry waits for the rescue of the failed batch's finished snapshots (Manager.rs_salvage)."""
+
+
 class NodeWait(MaintWait):
     """A submission held back: bad nodes are usable in PBS and no healthy node has room for the job now."""
 
@@ -815,6 +823,37 @@ def hms(sec):
 def run_queue(run):
     """The PBS queue of a run: ``PBS_QUEUE`` from its run.conf, else the site's default queue."""
     return run.E.get('PBS_QUEUE') or DEFAULT_QUEUE.get(run.site, 'workq')
+
+
+def later_rs_jobs(D, job):
+    """Rockstar jobs in ``D`` (derive) with a higher PBS id than ``job`` that have started: they wrote the halo
+    directory after it. PBS ids only grow, so no clock is compared (node clocks differ: pawna 2-10 s, pride
+    up to ~8 min)."""
+    def num(x):
+        """The job id as an int (None for ids that are not numbers, e.g. head-node processes)."""
+        try:
+            return int(str(x).split('.')[0])
+        except ValueError:
+            return None
+    k = num(job)
+    if k is None:
+        return []
+    return [x['job'] for x in D['jobs'] if x['stage'] == 'rockstar' and num(x['job']) is not None and num(x['job']) > k
+            and (x.get('start') or x['status'] in ('running', 'exiting', 'done', 'failed'))]
+
+
+def pid_alive(pid, word=None):
+    """Is process ``pid`` running (and, with ``word``, is it in its command line: a reused pid is not)?"""
+    try:
+        os.kill(int(pid), 0)
+    except (OSError, ValueError, TypeError):
+        return False
+    if word:
+        try:
+            return word in open('/proc/%d/cmdline' % int(pid), 'rb').read().decode(errors='replace')
+        except OSError:
+            return True        # no /proc (macOS tests): trust the pid
+    return True
 
 
 def site_cfg(cfg, site):
@@ -1390,6 +1429,7 @@ class Manager:
         self.budget_next = 0.0
         self.probe_next = 0.0
         self.deleting = {}         # (host, dir) -> time a deletion of a leftover directory started
+        self.rescuing = {}         # host -> dict(t, lines, done): rescue of the node's leftovers (rescue_leftovers)
         self.q = queue.Queue()
         self.runs = {}
         self.qjobs, self.qtime, self.qok = {}, 0.0, None
@@ -2265,8 +2305,157 @@ class Manager:
                 kind, used, note = self.classify_dir(h, d)
                 dirs.append(dict(d, kind=kind, in_use=used, note=note, deleting=(h, d['dir']) in self.deleting))
             r['dirs'] = dirs
+            r['rescue'] = self.rescuing.get(h)
             out.append(r)
         return out
+
+    def leftover_plan(self, host, d):
+        """What rescue_leftovers does with one directory of ours in a node's /var/tmp (main loop): dict(do=
+        'salvage' | 'stage' | 'keep', why, ...). Rockstar output of a run's batch: rs_salvage.py --delete (it
+        copies what a rerun can continue from, never over newer files of a later job, and deletes the directory
+        once every catalogue in it is in the halo directory). A run's stage: deleted only if every file in it is
+        on NFS with the same size; else kept and listed (it may hold the only copy of outputs or checkpoint
+        pieces). Anything in use, of an unknown run or job, or with a Rockstar batch of the run in PBS: kept."""
+        kind, used, note = self.classify_dir(host, d)
+        if used:
+            return dict(do='keep', why='in use (%s)' % note)
+        base = os.path.basename(d['dir'])
+        m = re.match(r'^[\w.-]+?_rockstar_(\d+)$', base)
+        if m:
+            job = m.group(1)
+            for run in self.runs.values():
+                if run.stage_site('rockstar') != LOCAL:
+                    continue
+                D = self.derive(run)
+                j = next((x for x in D['jobs'] if x['job'] == job and x['stage'] == 'rockstar'), None)
+                if j:
+                    break
+            else:
+                return dict(do='keep', why='Rockstar job %s is not a job of any run here' % job)
+            if j.get('first') is None:
+                return dict(do='keep', why='job %s of %s was not a batch (no snapshot range)' % (job, run.name))
+            act = [x['job'] for x in D['active'] if x['stage'] == 'rockstar']
+            if act:
+                return dict(do='keep', why='Rockstar job(s) %s of %s are in PBS: rescue after them' % (', '.join(act), run.name))
+            sv = run.ms.get('rs_salvage') or {}
+            if sv.get('job') == job and sv.get('state') == 'running':
+                return dict(do='keep', why='already being rescued by the retry of %s (log %s)' % (run.name, sv.get('log')))
+            later = later_rs_jobs(D, job)
+            return dict(do='salvage', run=run.name, conf=run.conf, job=job, first=int(j['first']), last=int(j['last']),
+                        sandbox=run.E['SANDBOX'], no_copy=bool(later),
+                        why='Rockstar batch %s-%s of %s%s' % (j['first'], j['last'], run.name,
+                                                             ' (later job(s) %s: nothing copied)' % ', '.join(later) if later else ''))
+        m = re.match(r'^[\w.-]+?_stage_(.+?)(\.left\.(\d+))?$', base)
+        if m:
+            for run in self.runs.values():
+                if run.site == LOCAL and '%s_r%s' % (run.E.get('STEM', '').replace('/', '_'), run.E.get('REAL')) == m.group(1):
+                    P = retention.paths(run.E)
+                    return dict(do='stage', run=run.name, snap_dest=P['pkc'], chk_dest=os.path.join(P['sim'], 'checkpoints'),
+                                why='stage of %s' % run.name)
+            return dict(do='keep', why='stage of an unknown run')
+        return dict(do='keep', why='not a directory the manager made')
+
+    def rescue_leftovers(self, host, confirm):
+        """Page button of a node: rescue and remove its leftovers of the manager's ended jobs (leftover_plan),
+        then probe the node again. In a thread; progress and results on the page (Nodes) and in the log."""
+        if confirm != host:
+            raise ValueError('not started: type the node name (%s) to confirm' % host)
+        if (self.rescuing.get(host) or {}).get('done') is False:
+            raise ValueError('a rescue of %s is running' % host)
+        r = self.nodes.get(host) or {}
+        plans = [(x['dir'], x.get('gb', -1), self.leftover_plan(host, x)) for x in r.get('dirs', [])]
+        if not plans:
+            raise ValueError('no directories of ours on %s in its newest probe; probe again' % host)
+        st = self.rescuing[host] = dict(t=now(), lines=[], done=False)
+
+        def say(msg):
+            """A line for the page and the log."""
+            st['lines'].append('%s %s' % (time.strftime('%H:%M'), msg))
+            log('rescue %s: %s' % (host, msg))
+
+        def node_py(code, *args, timeout=600):
+            """python3 -c code on the node; stdout."""
+            return subprocess.run(['ssh'] + SSH_OPTS + [host, 'python3 -c %s %s' % (
+                shlex.quote(code), ' '.join(shlex.quote(str(x)) for x in args))], capture_output=True, text=True, timeout=timeout)
+
+        def work():
+            """Each directory in turn, then probe."""
+            freed = 0.0
+            for d, gb, pl in plans:
+                try:
+                    if pl['do'] == 'keep':
+                        say('%s kept: %s' % (d, pl['why']))
+                        continue
+                    if pl['do'] == 'salvage':
+                        lg = os.path.join(HOME, 'salvage', '%s_%s.log' % (re.sub(r'[^A-Za-z0-9]+', '_', pl['run']), pl['job']))
+                        os.makedirs(os.path.dirname(lg), exist_ok=True)
+                        cmd = [self.cfg.get('local_python') or sys.executable,
+                               os.path.join(pl['sandbox'], 'scripts', 'pkdgrav3_pipeline', 'rs_salvage.py'), pl['conf'],
+                               '--job', pl['job'], '--node', host, '--first', str(pl['first']), '--last', str(pl['last']),
+                               '--delete'] + (['--no-copy'] if pl.get('no_copy') else [])
+                        with open(lg, 'a') as out:
+                            subprocess.run(cmd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                           timeout=float(self.cfg.get('rs_salvage_max_h', 6)) * 3600)
+                        res = {}
+                        for line in reversed(open(lg, errors='replace').read().splitlines()):
+                            if line.startswith('{'):
+                                res = json.loads(line)
+                                break
+                        if res.get('ok') and res.get('m') is not None:
+                            say('%s: %s; rescued %d file(s), %.1f GB; snapshots %s-%s finished, a rerun continues at %s%s' % (
+                                d, pl['why'], res.get('files', 0), res.get('bytes', 0) / 1e9, pl['first'], res['m'],
+                                res['continue_at'], '; removed' if res.get('deleted') else '; NOT removed'))
+                        elif res.get('ok'):
+                            say('%s: %s; nothing to rescue (%s)%s' % (d, pl['why'], res.get('why', ''),
+                                '; removed' if res.get('deleted') else '; kept: it holds catalogues missing from the halo directory'))
+                        else:
+                            say('%s: %s; rescue failed (%s); kept (log %s)' % (d, pl['why'], res.get('error') or 'no result', lg))
+                        if res.get('deleted'):
+                            freed += max(gb, 0)
+                        try:      # the retry of this failed batch need not rescue it again
+                            self.ask(dict(action='salvage_record', run=pl['run'], job=pl['job'], node=host, log=lg,
+                                          first=pl['first'], last=pl['last'], result=res))
+                        except Exception as e:  # noqa: BLE001
+                            log('rescue %s: recording on %s failed: %s' % (host, pl['run'], e))
+                        continue
+                    # a stage: every file on NFS with the same size?
+                    code = ('import json,os,sys\nd=sys.argv[1];o={}\nfor k in ("local","local_chk"):\n p=os.path.join(d,k)\n'
+                            ' if os.path.isdir(p):\n  for n in os.listdir(p):\n   f=os.path.join(p,n)\n'
+                            '   if os.path.isfile(f) and not n.endswith(".done") and ".part" not in n: o[k+"/"+n]=os.path.getsize(f)\n'
+                            'print(json.dumps(o))')
+                    rr = node_py(code, d, timeout=300)
+                    files = json.loads(rr.stdout.strip().splitlines()[-1])
+                    miss = []
+                    for k, size in files.items():
+                        sub, n = k.split('/', 1)
+                        dst = os.path.join(pl['snap_dest'] if sub == 'local' else pl['chk_dest'], n)
+                        if not (os.path.isfile(dst) and os.path.getsize(dst) == size):
+                            miss.append((n, size))
+                    if miss:
+                        groups = {}
+                        for n, size in miss:
+                            g = n.split('.chk')[0] + '.chk' if '.chk' in n else n.split('.s')[0]   # checkpoint / snapshot
+                            groups.setdefault(g, [0, 0])
+                            groups[g][0] += 1
+                            groups[g][1] += size
+                        say('%s: %s; kept: %d file(s), %.1f GB not on NFS (%s): look before deleting' % (
+                            d, pl['why'], len(miss), sum(x[1] for x in miss) / 1e9,
+                            ', '.join('%s %d files' % (g, v[0]) for g, v in sorted(groups.items())[:6])))
+                        continue
+                    rm = node_py('import shutil,sys; shutil.rmtree(sys.argv[1])', d, timeout=1800)
+                    if rm.returncode == 0:
+                        freed += max(gb, 0)
+                        say('%s: %s; all %d file(s) are on NFS; removed' % (d, pl['why'], len(files)))
+                    else:
+                        say('%s: removing failed: %s' % (d, rm.stderr[-200:]))
+                except Exception as e:  # noqa: BLE001
+                    say('%s: %s' % (d, e))
+            say('done: %.0f GB freed; probing %s again' % (freed, host))
+            st['done'] = True
+            self.probe_next = 0
+            self.probe_ev.set()
+        threading.Thread(target=work, daemon=True).start()
+        return 'rescuing the leftovers on %s (%d directories); progress under Nodes' % (host, len(plans))
 
     def delete_leftover(self, host, d, confirm):
         """Delete a leftover directory of ours in a node's /var/tmp (page button, the name typed as confirmation):
@@ -2625,12 +2814,105 @@ class Manager:
         run.save()
         return True
 
+    # ------------------------------------------------------------------ Rockstar rescue
+    def rs_salvage(self, run, f):
+        """Before a failed Rockstar batch is resubmitted: copy its finished snapshots from the node's local disk to
+        the halo directory, so the rerun continues after them (job_rockstar.pbs) instead of starting over.
+        rs_salvage.py runs in the background on the head/login node of the site where the job ran and reads the
+        node over ssh (pawna node1, 25 Nov 2026: the node's NFS writes hung, so the job's own copies never
+        arrived; the reruns of r4 59-68 and r3 85-96 redid ~8 and ~5 finished snapshots, ~4.8 h). It also removes
+        the node's directory once everything needed is copied. Raises SalvageWait while it runs (the failure is
+        marked auto_retry, so the retry follows by itself); returns when there is nothing to do or it has ended,
+        however it ended (a failed rescue only means the batch reruns from its start). Once per failed job."""
+        if (not int(self.cfg.get('rs_salvage', 1)) or f.get('stage') != 'rockstar' or f.get('first') is None
+                or f.get('rc') == NODE_RC):        # exit 75: the node check refused the node, Rockstar never ran
+            return
+        E = run.E
+        if str(E.get('RS_LOCAL_OUT', '1')) == '0' or int(float(E.get('RS_NODES') or 1)) > 1:
+            return                         # Rockstar wrote to the halo directory itself
+        sv = run.ms.get('rs_salvage') or {}
+        if sv.get('job') == f.get('job'):
+            if sv.get('state') != 'running':
+                return
+            if pid_alive(sv['pid'], 'rs_salvage') and now() - sv['t'] < float(self.cfg.get('rs_salvage_max_h', 6)) * 3600:
+                raise SalvageWait('rescuing the finished snapshots of Rockstar job %s from %s (since %s, log %s); the '
+                                  'batch is resubmitted after it' % (sv['job'], sv['node'],
+                                                                    time.strftime('%H:%M', time.localtime(sv['t'])), sv['log']))
+            self.rs_salvage_done(run, sv)
+            return
+        j = next((x for x in self.derive(run)['jobs'] if x['job'] == f.get('job')), None)
+        host = (j or {}).get('host')
+        if not host:
+            return                         # never started: nothing on a node
+        site = run.stage_site('rockstar')
+        args = ['--job', str(f['job']), '--node', host, '--first', str(f['first']), '--last', str(f['last']), '--delete']
+        if later_rs_jobs(self.derive(run), f['job']):
+            args.append('--no-copy')        # a later Rockstar job of the run wrote the halo directory
+        if site == LOCAL:
+            cmd = [self.cfg.get('local_python') or sys.executable,
+                   os.path.join(E['SANDBOX'], 'scripts', 'pkdgrav3_pipeline', 'rs_salvage.py'), run.conf] + args
+        else:
+            S = self.cfg['sites'][site]
+            conf = E['POST_CONF'] if site != run.site else E['REMOTE_CONF']
+            line = ' '.join(shlex.quote(x) for x in [S['python'], os.path.join(S['sandbox'], 'scripts', 'pkdgrav3_pipeline',
+                                                                               'rs_salvage.py'), conf] + args)
+            cmd = ['ssh'] + SSH_OPTS + ['-o', 'ControlPath=none', S['login'], line]
+        d = os.path.join(HOME, 'salvage')
+        os.makedirs(d, exist_ok=True)
+        lg = os.path.join(d, '%s_%s.log' % (re.sub(r'[^A-Za-z0-9]+', '_', run.name), f['job']))
+        with open(lg, 'a') as out:
+            p = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+
+        def reap():
+            """Wait for the rescue to end, then wake the main loop (its retry follows)."""
+            p.wait()
+            self.q.put(('wake',))
+        threading.Thread(target=reap, daemon=True).start()
+        run.ms['rs_salvage'] = dict(job=f['job'], pid=p.pid, t=now(), log=lg, state='running', node=host, site=site,
+                                    first=f['first'], last=f['last'])
+        run.ms['failed'] = dict(f, auto_retry=True)
+        run.note('Rockstar job %s failed on %s: rescuing its finished snapshots from the node\'s local disk before the '
+                 'batch %s-%s is resubmitted (log %s)' % (f['job'], host, f['first'], f['last'], lg))
+        run.save()
+        raise SalvageWait('rescuing the finished snapshots of Rockstar job %s from %s (log %s); the batch is resubmitted '
+                          'after it' % (f['job'], host, lg))
+
+    def rs_salvage_done(self, run, sv):
+        """Read the rescue's result (the last JSON line of its log) into ``sv`` and note it on the run."""
+        res = {}
+        try:
+            for line in reversed(open(sv['log'], errors='replace').read().splitlines()):
+                if line.startswith('{'):
+                    res = json.loads(line)
+                    break
+        except (OSError, ValueError):
+            pass
+        if pid_alive(sv['pid'], 'rs_salvage'):       # over rs_salvage_max_h
+            try:
+                os.killpg(sv['pid'], signal.SIGTERM)
+            except OSError:
+                pass
+            res = dict(ok=False, error='still running after %s h: stopped' % self.cfg.get('rs_salvage_max_h', 6))
+        sv.update(state='done' if res.get('ok') else 'failed', result=res, t_end=now())
+        if res.get('ok') and res.get('m') is not None:
+            run.note('Rockstar job %s: rescued from %s %d file(s), %.1f GB (%d already there); snapshots %s-%s were finished, '
+                     'the rerun continues at %s%s' % (sv['job'], sv['node'], res.get('files', 0), res.get('bytes', 0) / 1e9,
+                                                      res.get('todo', 0) - res.get('files', 0), sv['first'], res['m'],
+                                                      res['continue_at'], '; node directory removed' if res.get('deleted') else ''))
+        elif res.get('ok'):
+            run.note('Rockstar job %s: nothing to rescue from %s (%s); the batch reruns from %s%s' % (
+                sv['job'], sv['node'], res.get('why', ''), sv['first'], '; node directory removed' if res.get('deleted') else ''))
+        else:
+            run.note('Rockstar job %s: rescue from %s failed (%s; log %s); the batch reruns from where the halo directory '
+                     'allows' % (sv['job'], sv['node'], res.get('error') or 'no result', sv['log']))
+        run.save()
+
     def maint_retry(self, run):
         """Resubmit a job killed by a maintenance shutdown (the retry action) once its window is over; on a refusal
         (e.g. another window) the failure stays marked for the next pass."""
         f = dict(run.ms['failed'])
         try:
-            msg = self.action(dict(action='retry', run=run.name))
+            msg = self.action(dict(action='retry', run=run.name, auto=True))
             run.note('%s: %s' % ('automatic retry' if f.get('auto_retry') else 'after the maintenance', msg))
         except MaintWait as e:      # (also NodeWait: no healthy node with room yet)
             run.ms['failed'] = f
@@ -3101,6 +3383,8 @@ class Manager:
             return 'probing the nodes (results in about a minute)'
         if act == 'delete_leftover':
             return self.delete_leftover(a.get('host'), a.get('dir'), a.get('confirm'))
+        if act == 'rescue_leftovers':
+            return self.rescue_leftovers(a.get('host'), a.get('confirm'))
         if act == 'set_limits':
             changed = []
             for site, S in self.cfg['sites'].items():
@@ -3143,6 +3427,20 @@ class Manager:
             return self.delete_run(run)
         if act == 'plan_forget':
             return self.plan_forget(run)
+        if act == 'salvage_record':      # rescue_leftovers rescued a failed batch's output: the retry need not
+            sv = run.ms.get('rs_salvage') or {}
+            if sv.get('job') == a.get('job') and sv.get('state') == 'running':
+                return 'the retry\'s own rescue is running; not recorded'
+            res = a.get('result') or {}
+            run.ms['rs_salvage'] = dict(job=a.get('job'), pid=None, t=now(), t_end=now(), log=a.get('log'), node=a.get('node'),
+                                        site=LOCAL, first=a.get('first'), last=a.get('last'), result=res,
+                                        state='done' if res.get('ok') else 'failed', via='rescue_leftovers')
+            run.note('Rockstar job %s: its output on %s was rescued from the Nodes card (%s)' % (
+                a.get('job'), a.get('node'), 'continue at %s' % res['continue_at'] if res.get('m') is not None else
+                (res.get('why') or res.get('error') or 'nothing to rescue')))
+            run.save()
+            return 'recorded'
+
         if act == 'remove_run':
             self.cfg['runs'] = [r for r in self.cfg['runs'] if r['conf'] != run.conf]
             self.retire(run.name, 'removed from the manager')
@@ -3221,6 +3519,12 @@ class Manager:
             f = run.ms.get('failed')
             if not f:
                 raise ValueError('nothing failed')
+            try:
+                self.rs_salvage(run, f)     # a Rockstar batch: rescue its finished snapshots first
+            except SalvageWait as e:
+                if a.get('auto'):
+                    raise
+                return str(e)               # from the page: the retry follows by itself when the rescue is done
             run.ms.setdefault('acked', [])
             if f.get('job'):
                 run.ms['acked'].append(f['job'])
