@@ -3642,7 +3642,7 @@ class Manager:
         A remote run.conf is mirrored first. Refuses a missing file and a second run with the same name (names
         address runs on the page, in the CLI and in the plan file). Returns a message.
         """
-        site, _, rconf = conf.partition(':') if re.match(r'^[A-Za-z]\w*:/', conf) else ('', '', '')
+        site, _, rconf = conf.partition(':') if re.match(r'^[A-Za-z][\w-]*:/', conf) else ('', '', '')
         if site:
             if site not in self.cfg['sites']:
                 raise ValueError('unknown site %s (config sites: %s)' % (site, ', '.join(self.cfg['sites'])))
@@ -4301,7 +4301,7 @@ def main():
     cmd = sys.argv[1]
     if cmd == 'serve':
         Manager().serve()
-    elif cmd == 'add' and re.match(r'^[A-Za-z]\w*:/', sys.argv[2]):
+    elif cmd == 'add' and re.match(r'^[A-Za-z][\w-]*:/', sys.argv[2]):
         sys.exit(call(dict(action='add_run', conf=sys.argv[2], paused='--paused' in sys.argv)))
     elif cmd == 'add':
         conf = os.path.abspath(sys.argv[2])
