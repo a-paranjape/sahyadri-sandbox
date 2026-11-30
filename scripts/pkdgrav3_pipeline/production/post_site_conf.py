@@ -117,6 +117,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('conf', help='the run.conf of the run (simulation site swarm or leap)')
     ap.add_argument('--site', default='pride', choices=('pride', 'swarm'), help='where the halo stages run')
+    ap.add_argument('--post-site-name', default=None, help="name of the post site in the run manager's config.json when it "
+                    "differs from --site (a second account's site, e.g. swarajit-pride): written as POST_SITE")
     ap.add_argument('--force', action='store_true', help='replace an existing post configuration')
     ap.add_argument('--dry-run', action='store_true', help='print the post configuration only')
     a = ap.parse_args()
@@ -146,11 +148,11 @@ def main():
     base = text if i0 < 0 else text[:i0 + 1]
     block = '\n'.join([MARK0, '# halo stages (%s) on %s with %s; remove this block to run them on %s again'
                        % (POST_STAGES, a.site, os.path.basename(out), sim_site),
-                       'POST_SITE=%s' % a.site, 'POST_CONF=%s' % out, MARK1]) + '\n'
+                       'POST_SITE=%s' % (a.post_site_name or a.site), 'POST_CONF=%s' % out, MARK1]) + '\n'
     with open(conf + '.tmp', 'w') as f:
         f.write(base.rstrip('\n') + '\n\n' + block)
     os.replace(conf + '.tmp', conf)
-    print('wrote %s\nmarked %s: POST_SITE=%s POST_CONF=%s' % (out, conf, a.site, out))
+    print('wrote %s\nmarked %s: POST_SITE=%s POST_CONF=%s' % (out, conf, a.post_site_name or a.site, out))
     print('manager (pawna): manager.py reload-conf %s:%s/r%s   (refreshes the mirror config)'
           % (sim_site, kv['STEM'], kv['REAL']))
 

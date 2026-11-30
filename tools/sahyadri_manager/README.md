@@ -283,6 +283,21 @@ maintenance gate's estimate of a Rockstar batch uses the jobs of that site, else
 ({NPART: s per snapshot}; pride `{"2048": 3432}`). In production since 25-26 Nov: swarm r6, r7, leap r100 (pride
 `max_rockstar` 2). Guide section 19.
 
+## A second account on swarm and pride (`kind`)
+
+Another user's account can have its own sites, install and scratch on the same clusters, e.g. `swarajit-swarm` and
+`swarajit-pride` (login `swarajit@swarm.theory.tifr.res.in`, reached from pawna with the manager's ssh key):
+`config.json` `sites.<name>` takes the usual keys (login, data, `scratch_root`, `python`, `sandbox` of that
+account's install, `mirror`, limits) plus `"kind": "swarm"` (or `"pride"`, `"leap"`). The kind gives the site swarm's
+resources, default queue and run.conf block: the manager calls `setup_production.py` and `post_site_conf.py` on the
+site with the kind, and they run as that account (`{user}` in `SITES` is the account, so the scratch, codes and
+pkdgrav3 paths are the account's own). Plan lines use the site name:
+`swarajit-swarm workq default 128 100 201 0 nodes=2 rs_nodes=2 post_site=swarajit-pride`; the run.conf then has
+`SITE=swarm` (the kind) and `POST_SITE=swarajit-pride` (`post_site_conf.py --post-site-name`). The archive pull reads
+the account's scratch over ssh and writes `ARCHIVE` on pawna as shadab. Queue states (`queues.txt`) and maintenance
+windows are per site name: add `swarajit-swarm` / `swarajit-pride` lines where they should apply. The cluster's
+per-user limits (swarm: 310 running cores) count per account.
+
 ## What it does
 
 | When | Action |

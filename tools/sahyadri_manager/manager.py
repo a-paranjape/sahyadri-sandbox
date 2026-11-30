@@ -701,6 +701,14 @@ QSTATES = ('open', 'drain', 'closed')
 DEFAULT_QUEUE = {LOCAL: 'workq', 'pegasus': 'project', 'swarm': 'workq', 'pride': 'workq', 'leap': 'workq'}
 
 
+def site_kind(site, cfg=None):
+    """The kind of a site: ``sites.<name>.kind`` in config.json, else its name. A second account on a cluster (e.g. site
+    ``swarajit-swarm`` with login ``swarajit@swarm``, own install and scratch) has kind ``swarm``: the same resources,
+    queue and run.conf block as swarm, and setup_production.py / post_site_conf.py are called with the kind."""
+    cfg = cfg if cfg is not None else (Run.CFG or {})
+    return ((cfg.get('sites') or {}).get(site) or {}).get('kind') or site
+
+
 def read_queues(path):
     """queues.txt -> ({(site, queue): dict(state, max_running, max_waiting, lineno)}, [errors]). Columns:
     site queue state [max_running|-] [max_waiting|-] [# comment]. A queue not listed is open, without limits of its own."""
@@ -822,7 +830,7 @@ def hms(sec):
 
 def run_queue(run):
     """The PBS queue of a run: ``PBS_QUEUE`` from its run.conf, else the site's default queue."""
-    return run.E.get('PBS_QUEUE') or DEFAULT_QUEUE.get(run.site, 'workq')
+    return run.E.get('PBS_QUEUE') or DEFAULT_QUEUE.get(site_kind(run.site), 'workq')
 
 
 def later_rs_jobs(D, job):
@@ -1596,13 +1604,13 @@ class Manager:
         """Set up the run of plan entry P on its site (setup_production.py), unless its run.conf exists; returns the conf
         path (on that site)."""
         o = P['opts']
-        if o.get('post_site') and P['site'] not in ('swarm', 'leap'):
+        if o.get('post_site') and site_kind(P['site'], self.cfg) not in ('swarm', 'leap'):
             raise RuntimeError('post_site= needs a swarm or leap run (the clusters sharing /user1 with pride)')
         remote = P['site'] != LOCAL
         S = self.cfg['sites'][P['site']] if remote else self.cfg
         root = o.get('root') or S['scratch_root']
         conf = os.path.join(root, 'sims', P['stem'], 'r%d' % P['real'], 'run.conf')
-        args = ['--site', P['site'], '--queue', P['queue'], '--cosmo', P['cosmo'], '--N', str(P['N']), '--L', '%g' % P['L'],
+        args = ['--site', site_kind(P['site'], self.cfg), '--queue', P['queue'], '--cosmo', P['cosmo'], '--N', str(P['N']), '--L', '%g' % P['L'],
                 '--real', str(P['real']), '--root', root]
         for k, flag in (('archive', '--archive'), ('keep_full_z', '--keep-full-z'), ('keep_pct', '--keep-pct'),
                         ('nodes', '--sim-nodes'), ('rs_batch', '--rs-batch'), ('rs_nodes', '--rs-nodes')):
@@ -1635,18 +1643,20 @@ class Manager:
         harmless (it rewrites the same post configuration, and refuses a different one without --force)."""
         ps, sim = str(P['opts']['post_site']), P['site']
         shared = ('swarm', 'leap', 'pride')
-        if sim not in shared or ps not in shared or ps == sim:
+        if site_kind(sim, self.cfg) not in shared or site_kind(ps, self.cfg) not in shared or ps == sim:
             raise RuntimeError('post_site=%s: the run must be on swarm or leap and the post site another of %s'
                                % (ps, ', '.join(shared)))
         S = (self.cfg.get('sites') or {}).get(ps)
         if not S:
             raise RuntimeError('post_site=%s: unknown site' % ps)
         script = os.path.join(S['sandbox'], 'scripts', 'pkdgrav3_pipeline', 'production', 'post_site_conf.py')
-        post = os.path.join(os.path.dirname(conf), 'run.post_%s.conf' % ps)
+        pk = site_kind(ps, self.cfg)      # the post configuration is named after the kind of site (run.post_pride.conf)
+        post = os.path.join(os.path.dirname(conf), 'run.post_%s.conf' % pk)
         # already switched (an earlier pass marked the run.conf): post_site_conf.py would refuse the marked run.conf
         cmd = 'grep -q %s %s && [ -f %s ] && echo MARKED || %s' % (
             shlex.quote('^POST_SITE=%s' % ps), shlex.quote(conf), shlex.quote(post),
-            ' '.join(shlex.quote(x) for x in [S['python'], script, conf, '--site', ps]))
+            ' '.join(shlex.quote(x) for x in [S['python'], script, conf, '--site', pk]
+                     + (['--post-site-name', ps] if ps != pk else [])))
         r = ssh(S['login'], cmd, timeout=600)
         if r.returncode != 0:
             raise RuntimeError('post_site_conf.py on %s failed (rc %d): %s'
@@ -3098,7 +3108,7 @@ class Manager:
             return 0
         if self.qinfo(run)['state'] == 'closed':     # nothing new into a closed queue (drain: post-processing goes on)
             return 0
-        if PS != run.site and (self.queues.get((PS, DEFAULT_QUEUE.get(PS, 'workq'))) or {}).get('state') == 'closed':
+        if PS != run.site and (self.queues.get((PS, DEFAULT_QUEUE.get(site_kind(PS, self.cfg), 'workq'))) or {}).get('state') == 'closed':
             return 0                                 # the post site's queue is closed
         n_out = len(run.outs)
         rs_done = set(D['rs_done'])

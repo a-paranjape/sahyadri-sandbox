@@ -88,6 +88,7 @@ Runs on another site (cfg sites.<name>: pegasus, swarm; run.conf written there b
 - [`reals_of`](#reals_of) - Expand a realisation list like `'1-3,7'` to `[1, 2, 3, 7]`.
 - [`swap_alert`](#swap_alert) - Swap alert text from a job's node\_mem events (oldest first), or None. Swap merely in use is not an alert: a 2048^3 run on pawna keeps ~120 GB of idle pages in swap with no swap traffic and runs normally (24 Nov 2026). Alert when swap is above swap\_alert\_gb and pages moved in or out of swap at swap\_alert\_mb\_s or more (average between the last two samples; needs the pswpin/pswpout counters of job\_sim.pbs from 24 Nov 2026 on), or when less than swap\_alert\_avail\_gb of memory is available (20-22 Nov 2026: hangs with 2-8 GB available).
 - [`read_plan`](#read_plan) - planned\_runs.txt -&gt; [dict(site, queue, cosmo, N, L, real, priority, opts, line, lineno, name)]; malformed lines come back with 'error'.
+- [`site_kind`](#site_kind) - The kind of a site: `sites.<name>.kind` in config.json, else its name. A second account on a cluster (e.g. site `swarajit-swarm` with login `swarajit@swarm`, own install and scratch) has kind `swarm`: the same resources, queue and run.conf block as swarm, and setup\_production.py / post\_site\_conf.py are called with the kind.
 - [`read_queues`](#read_queues) - queues.txt -&gt; ({(site, queue): dict(state, max\_running, max\_waiting, lineno)}, [errors]). Columns: site queue state [max\_running|-] [max\_waiting|-] [# comment]. A queue not listed is open, without limits of its own.
 - [`set_queue_state`](#set_queue_state) - Rewrite the state column of site/queue in queues.txt (appends a line when the queue is not listed).
 - [`class MaintWait`](#class-maintwait) - A submission refused because of a maintenance window of the site (the message says which and why).
@@ -451,6 +452,16 @@ read_plan(path)
 
 planned\_runs.txt -&gt; [dict(site, queue, cosmo, N, L, real, priority, opts, line, lineno, name)]; malformed lines
 come back with 'error'.
+
+## site_kind
+
+```python
+site_kind(site, cfg=None)
+```
+
+The kind of a site: `sites.<name>.kind` in config.json, else its name. A second account on a cluster (e.g. site
+`swarajit-swarm` with login `swarajit@swarm`, own install and scratch) has kind `swarm`: the same resources,
+queue and run.conf block as swarm, and setup\_production.py / post\_site\_conf.py are called with the kind.
 
 ## read_queues
 
