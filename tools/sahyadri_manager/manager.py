@@ -1442,6 +1442,7 @@ class Manager:
         self.runs = {}
         self.qjobs, self.qtime, self.qok = {}, 0.0, None
         self.qsite = {}            # other sites: name -> (jobs, qtime, ok)
+        self.plan_sites = set()    # remote sites named by valid plan lines (plan_sync): scheduled before they have a run
         self.site_disk = {}        # other sites: SCRATCH -> dict(total, used, free, ...)
         self.waiting = {}
         self.plan_view = []        # planned runs and their state (page)
@@ -1522,9 +1523,11 @@ class Manager:
         return run.derive(self.qjobs, self.qtime)
 
     def sites(self):
-        """Names of the remote sites with at least one run (as its site or its post-processing site)."""
+        """Names of the remote sites with at least one run (as its site or its post-processing site), and those of plan
+        lines (a new site has no run yet: without it no simulation slot is computed and its first line never starts)."""
         return sorted({r.site for r in self.runs.values() if r.remote}
-                      | {r.post_site for r in self.runs.values() if getattr(r, 'post_site', None)})
+                      | {r.post_site for r in self.runs.values() if getattr(r, 'post_site', None)}
+                      | {x for x in self.plan_sites if x in (self.cfg.get('sites') or {})})
 
     def refresh_qstat_site(self, site):
         """qstat of our jobs on another site's login node."""
@@ -1703,6 +1706,7 @@ class Manager:
         site has no free slot (they are set up again when it is their turn: :meth:`plan_forget_removed`)."""
         path = self.cfg.get('plan_file')
         entries = read_plan(path) if path else []
+        self.plan_sites = {P['site'] for P in entries if 'error' not in P and P['site'] != LOCAL}
         view = []
         self.plan_forget_removed(path, entries, view)    # first, so lines refused because of a forgotten run go now
         go, pos = self.plan_next(entries)

@@ -847,7 +847,8 @@ derive(self, run)
 sites(self)
 ```
 
-Names of the remote sites with at least one run (as its site or its post-processing site).
+Names of the remote sites with at least one run (as its site or its post-processing site), and those of plan
+lines (a new site has no run yet: without it no simulation slot is computed and its first line never starts).
 
 ### Manager.refresh_qstat_site
 
