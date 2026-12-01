@@ -2923,14 +2923,25 @@ class Manager:
 
     def maint_retry(self, run):
         """Resubmit a job killed by a maintenance shutdown (the retry action) once its window is over; on a refusal
-        (e.g. another window) the failure stays marked for the next pass."""
+        (another window, or NodeWait: no healthy node with room) the failure stays marked and the next try is
+        ``retry_wait_s`` (default 300 s) later; the reason is logged once and shown on the page."""
         f = dict(run.ms['failed'])
         try:
             msg = self.action(dict(action='retry', run=run.name, auto=True))
+            run.ms.pop('retry_after', None)
+            run.ms.pop('retry_msg', None)
             run.note('%s: %s' % ('automatic retry' if f.get('auto_retry') else 'after the maintenance', msg))
         except MaintWait as e:      # (also NodeWait: no healthy node with room yet)
             run.ms['failed'] = f
             run.maint_msg = str(e)
+            # try again in retry_wait_s (default 300 s), not on every pass; the page keeps the reason meanwhile
+            run.ms['retry_after'] = now() + int(self.cfg.get('retry_wait_s', 300))
+            run.ms['retry_msg'] = str(e)
+            if f.get('retry_logged') != str(e):
+                log('%s: automatic retry waits: %s' % (run.name, e))
+                run.ms['failed']['retry_logged'] = str(e)
+            run.save()
+            return
         except Exception as e:  # noqa: BLE001
             run.ms['failed'] = dict(f, maint=False, auto_retry=False, msg='automatic resubmission failed: %s' % e)
             run.note('automatic resubmission failed: %s' % e)
@@ -3017,6 +3028,8 @@ class Manager:
         if f and not (run.busy or run.err or run.ms.get('paused')) and (f.get('auto_retry') or (
                 f.get('maint') and not self.maint_now(run.site)
                 and not (f.get('stage') in ('archive', 'archb') and self.maint_now(LOCAL)))):
+            if now() < run.ms.get('retry_after', 0):
+                raise MaintWait(run.ms.get('retry_msg') or 'automatic retry waits')   # shown on the page; logged once
             self.maint_retry(run)
             return 0
         if run.busy or run.err or run.ms.get('paused') or run.ms.get('failed') or run.ms.get('trash') or run.ms.get('purged'):
@@ -3539,6 +3552,7 @@ class Manager:
                 if a.get('auto'):
                     raise
                 return str(e)               # from the page: the retry follows by itself when the rescue is done
+            acked0 = list(run.ms.get('acked', []))
             run.ms.setdefault('acked', [])
             if f.get('job'):
                 run.ms['acked'].append(f['job'])
@@ -3549,21 +3563,29 @@ class Manager:
                         and j['job'] not in run.ms['acked']):
                     run.ms['acked'].append(j['job'])
             run.ms['failed'] = None
-            run.note('retry after failure of %s job %s (acknowledged)' % (f.get('stage'), f.get('job')))
             st = f.get('stage')
-            if st == 'rockstar' and f.get('first') is not None:
-                run.submit('rockstar', ['--rs-snaps', '%s-%s' % (f['first'], f['last'])],
-                           dict(first=int(f['first']), last=int(f['last']), retry=f.get('job')))
-            elif st in post_of(run.E) and site_cfg(self.cfg, run.stage_site(st)).get('max_pbs_queued') is not None:
-                run.submit(st, [], dict(chain=st, sequential=True, retry=f.get('job')))     # the rest follows
-            elif st in post_of(run.E):
-                rest = post_of(run.E)
-                stages = ','.join(rest[rest.index(st):])
-                run.submit(stages, [], dict(chain=stages, retry=f.get('job')))
-            elif st == 'archive':
-                lv = self.derive(run)['last'].get('verify')
-                run.submit('archive', [], dict(retry=f.get('job'), after_verify=lv['job'] if lv else None))
-            elif st == 'sim':
+            msg = 'retry after failure of %s job %s (acknowledged)' % (st, f.get('job'))
+            try:
+                if st == 'rockstar' and f.get('first') is not None:
+                    run.submit('rockstar', ['--rs-snaps', '%s-%s' % (f['first'], f['last'])],
+                               dict(first=int(f['first']), last=int(f['last']), retry=f.get('job')))
+                elif st in post_of(run.E) and site_cfg(self.cfg, run.stage_site(st)).get('max_pbs_queued') is not None:
+                    run.submit(st, [], dict(chain=st, sequential=True, retry=f.get('job')))     # the rest follows
+                elif st in post_of(run.E):
+                    rest = post_of(run.E)
+                    stages = ','.join(rest[rest.index(st):])
+                    run.submit(stages, [], dict(chain=stages, retry=f.get('job')))
+                elif st == 'archive':
+                    lv = self.derive(run)['last'].get('verify')
+                    run.submit('archive', [], dict(retry=f.get('job'), after_verify=lv['job'] if lv else None))
+            except MaintWait:
+                # nothing was submitted (a window, or no healthy node with room yet): the failure stays as it was and
+                # nothing is logged, so that the retry does not write a line on every pass
+                run.ms['failed'] = f
+                run.ms['acked'] = acked0
+                raise
+            run.note(msg)
+            if st == 'sim':
                 return 'acknowledged; use "restart simulation" to continue from the newest checkpoint'
             return 'resubmitted %s' % st
         if act == 'postprocess':

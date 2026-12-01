@@ -1333,7 +1333,8 @@ maint_retry(self, run)
 ```
 
 Resubmit a job killed by a maintenance shutdown (the retry action) once its window is over; on a refusal
-(e.g. another window) the failure stays marked for the next pass.
+(another window, or NodeWait: no healthy node with room) the failure stays marked and the next try is
+`retry_wait_s` (default 300 s) later; the reason is logged once and shown on the page.
 
 ### Manager.maint_view
 
