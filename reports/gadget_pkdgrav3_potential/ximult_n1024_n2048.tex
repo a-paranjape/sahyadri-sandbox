@@ -1,0 +1,49 @@
+Same measurement as the $512^3$ boxes (Sec.~\ref{sec:ximult512}) for the $L=200\,h^{-1}$Mpc pkdgrav3 runs at two
+resolutions: \texttt{Sahyadri\_L200N1024} r1 and \texttt{Sahyadri\_L200N2048} r3 at $z=0$. Measured with
+\texttt{halo\_xi\_multipoles.py} (Corrfunc \texttt{DDsmu}) on the Rockstar host halos ($\texttt{pid}=-1$) of the
+compressed FITS tables, with \texttt{--mbins 1e11,5e11,2e12,1e13,5e13,2e14,1e16} ($M_{\rm vir}$, six bins, all 21 pairs),
+linear bins of $2\,h^{-1}$Mpc from 0 to $100\,h^{-1}$Mpc (\texttt{--sbins lin:0,100,2}), 200 $\mu$ bins, $\ell=0$--4,
+line of sight $z$ only, $3^3$ jackknife regions, and the potentials $\phi_{r_s}$ and $\phi_{R_{\rm vir}}$ of the \texttt{.vpot}
+columns (pawna jobs 2539333 and 2539335, 2 Dec 2026, 3--4 minutes on 32 cores each). The lowest bin starts at
+$10^{11}\,h^{-1}M_\odot$ (150 particles at $1024^3$). The halo numbers per bin agree between the two runs to a few
+per cent ($1.97$ and $2.05\times10^5$ in bin 0, 76 and 82 in the top bin), and so does the mean
+$v_g=-\phi/c$ ($\phi_{r_s}$: 1.0, 1.3, 2.0, 3.7, 7.6, 16.2\,km\,s$^{-1}$ at $1024^3$ against 1.2, 1.4, 2.1, 3.9, 8.0,
+16.7 at $2048^3$, bins 0--5), 8--14\% higher at the better resolution in the three lowest bins.
+
+Fig.~\ref{fig:ximult_n1024_n2048_s} shows $\xi_1^{\rm grav}-\xi_1^{\rm real}$ against $s$ for four pairs. The signal is
+concentrated at $s<6\,h^{-1}$Mpc, where it follows the mean-shift estimate
+$-(\langle v_g\rangle_B-\langle v_g\rangle_A)/(aH)\,{\rm d}\xi_0/{\rm d}s$ (dotted), and both resolutions agree within their
+jackknife errors: for pair 1--3 and $\phi_{r_s}$ the first bins ($s=1,3,5,7\,h^{-1}$Mpc) give
+$(88\pm23, 19\pm4, 2.1\pm2.8, 1.2\pm1.6)\times10^{-3}$ at $1024^3$ and $(60\pm32, 13\pm8, 6.8\pm2.9, 1.6\pm2.3)\times10^{-3}$ at $2048^3$.
+Averaged over $10<s<40\,h^{-1}$Mpc (Fig.~\ref{fig:ximult_n1024_n2048_avg}, Table~\ref{tab:ximult_n1024_n2048}; inverse-variance weights
+of the 2\,$h^{-1}$Mpc bins, jackknife errors, bins taken as independent) every pair is consistent with zero and with the estimate,
+which is itself below $10^{-3}$ except for the heavy pairs (the $2\times10^{12}$--$10^{13}$ against $5\times10^{13}$--$2\times10^{14}$
+pair, estimate $0.4$ and $0.75\times10^{-3}$, errors $0.7$ and $0.8\times10^{-3}$). The two resolutions are
+therefore equivalent for this statistic at the present noise; the extra mass resolution only adds halos below the lowest bin.
+The top bin ($>2\times10^{14}$, about 80 halos) is not shown, as for the L200 $512^3$ box.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figs/ximult_n1024_n2048_s.pdf}
+\caption{Dipole of the cross-correlation from the gravitational redshift ($\phi_{r_s}$, grav $-$ real) against $s$, for
+four mass-bin pairs of the $L=200\,h^{-1}$Mpc box at $1024^3$ (r1) and $2048^3$ (r3), $z=0$. Error bars: jackknife; dotted:
+mean-shift estimate. $M_{\rm vir}$ bins in $h^{-1}M_\odot$.}
+\label{fig:ximult_n1024_n2048_s}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.85\textwidth]{figs/ximult_n1024_n2048_avg.pdf}
+\caption{Dipole averaged over $10<s<40\,h^{-1}$Mpc for $\phi_{r_s}$ (left) and $\phi_{R_{\rm vir}}$ (right), $1024^3$ and
+$2048^3$ boxes; open symbols with dotted lines: mean-shift estimate. Pair numbers are mass-bin indices 0--5
+(lower edges $10^{11}$, $5\times10^{11}$, $2\times10^{12}$, $10^{13}$, $5\times10^{13}$, $2\times10^{14}$\,$h^{-1}M_\odot$).}
+\label{fig:ximult_n1024_n2048_avg}
+\end{figure}
+
+\begin{table}[ht]
+\centering\small
+\input{ximult_n1024_n2048_table.tex}
+\caption{Dipole $\langle\xi_1^{\rm grav}-\xi_1^{\rm real}\rangle$ over $10<s<40\,h^{-1}$Mpc, in units of $10^{-3}$, with the
+mean-shift estimate.}
+\label{tab:ximult_n1024_n2048}
+\end{table}
