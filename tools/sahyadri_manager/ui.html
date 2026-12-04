@@ -56,6 +56,14 @@ input[type=text] { font: inherit; padding: 4px 8px; border: 1px solid var(--line
 .tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 14px; font-weight: 600; color: var(--muted); }
 .tabs button.on { color: var(--ink); border-bottom-color: var(--run); }
 .tabs .n { font-weight: 400; color: var(--muted); margin-left: 4px; }
+.filters { padding: 10px 14px; }
+.filters .fg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.filters .fg > .fl { width: 56px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.chip { border-radius: 999px; padding: 2px 10px; font-size: 12px; background: var(--card); }
+.chip .n { color: var(--muted); margin-left: 4px; }
+.chip.on { background: var(--runbg); color: var(--run); border-color: var(--run); }
+.chip.on .n { color: var(--run); }
+.chip.zero { opacity: .45; }
 section[data-tab] { display: none; } section[data-tab].on { display: block; }
 .num { font-variant-numeric: tabular-nums; text-align: right; }
 </style>
@@ -76,10 +84,11 @@ section[data-tab] { display: none; } section[data-tab].on { display: block; }
     <div class="card" id="nodescard"></div>
     <details class="card" open><summary>Manager log</summary><pre id="mlog"></pre></details>
   </section>
-  <section data-tab="active"><div id="runs-active"></div></section>
+  <section data-tab="active"><div class="card filters" id="filt-active"><div class="row"><input type="text" id="fq-active" placeholder="filter by run name …" oninput="setQ('active',this.value)" style="width:260px"><span class="muted small" id="fcount-active"></span><span class="sp"></span><button onclick="clearFilt('active')">Clear filters</button></div><div id="fchips-active"></div></div><div id="runs-active"></div></section>
   <section data-tab="finished"><div id="runs-finished"></div></section>
   <section data-tab="upcoming">
   <div class="card" id="plancard"></div>
+  <div class="card filters" id="filt-upcoming"><div class="row"><input type="text" id="fq-upcoming" placeholder="filter by run name …" oninput="setQ('upcoming',this.value)" style="width:260px"><span class="muted small" id="fcount-upcoming"></span><span class="sp"></span><button onclick="clearFilt('upcoming')">Clear filters</button></div><div id="fchips-upcoming"></div></div>
   <div id="runs-upcoming"></div>
   <div class="card">
     <div class="row"><b>Add a run</b><span class="muted small">path of its run.conf on pawna (added paused)</span></div>
@@ -373,6 +382,43 @@ function renderFinished(r, i){
     <span class="sp"></span>${btn}${del}</div>
     <details data-k="f${i}" ${openDetails.has('f'+i)?'open':''}><summary>details</summary>${renderRun(r, i)}</details></div>`;
 }
+
+// ---- tag filters of the Active and Upcoming lists: tags of one group (site, status, size) combine with OR, groups with AND
+const FGROUPS=[['site','site'],['status','status'],['size','size']];
+let FILT={};
+try{ FILT=JSON.parse(localStorage.getItem('mgr_filters')||'{}')||{}; }catch(e){ FILT={}; }
+function fstate(tab){ return FILT[tab]||(FILT[tab]={site:[],status:[],size:[],q:''}); }
+function saveFilt(){ try{ localStorage.setItem('mgr_filters', JSON.stringify(FILT)); }catch(e){} }
+function tagsOf(r){
+  const st=[r.phase||'?'];
+  if(r.failed && r.phase!=='failed') st.push('failed');
+  if(r.paused) st.push('paused');
+  if((r.active||[]).some(j=>/^(Q|H|queued|held|waiting)/i.test(j.status||''))) st.push('job waiting');
+  return {site:[r.site||'?'], status:st, size:[(r.npart||'?')+'³']};
+}
+function fmatch(r, F, skip){
+  const T=tagsOf(r);
+  if(F.q && !r.name.toLowerCase().includes(F.q.toLowerCase())) return false;
+  return FGROUPS.every(([g])=>g===skip || !F[g].length || F[g].some(v=>T[g].includes(v)));
+}
+function toggleTag(tab,g,v){ const F=fstate(tab), a=F[g], i=a.indexOf(v); if(i<0) a.push(v); else a.splice(i,1); saveFilt(); render(); }
+function setQ(tab,v){ fstate(tab).q=v; saveFilt(); render(); }
+function clearFilt(tab){ FILT[tab]={site:[],status:[],size:[],q:''}; const q=document.getElementById('fq-'+tab); if(q) q.value=''; saveFilt(); render(); }
+// list: [[run, index], ...]; draws the filter card of the tab and returns the runs that pass
+function applyFilter(tab, list){
+  const F=fstate(tab), q=document.getElementById('fq-'+tab);
+  if(q && document.activeElement!==q && q.value!==F.q) q.value=F.q;
+  const chips=FGROUPS.map(([g,label])=>{
+    const cnt={}; list.forEach(([r])=>{ if(fmatch(r,F,g)) tagsOf(r)[g].forEach(v=>cnt[v]=(cnt[v]||0)+1); });
+    F[g].forEach(v=>{ if(!(v in cnt)) cnt[v]=0; });             // a selected tag stays visible so it can be switched off
+    const vals=Object.keys(cnt).sort();
+    return vals.length>1||F[g].length?`<div class="fg"><span class="fl">${label}</span>${vals.map(v=>`<button class="chip ${F[g].includes(v)?'on':''} ${cnt[v]?'':'zero'}" onclick="toggleTag('${tab}','${g}',this.dataset.v)" data-v="${h(v)}">${h(v)}<span class="n">${cnt[v]}</span></button>`).join('')}</div>`:'';
+  }).join('');
+  const out=list.filter(([r])=>fmatch(r,F));
+  document.getElementById('fchips-'+tab).innerHTML=chips;
+  document.getElementById('fcount-'+tab).textContent = out.length===list.length ? list.length+' runs' : 'showing '+out.length+' of '+list.length;
+  return out;
+}
 function setTab(t){ TAB=t; history.replaceState(null,'','#'+t); render(); }
 function renderTabs(){
   const groups={active:[],upcoming:[],finished:[]};
@@ -382,7 +428,7 @@ function renderTabs(){
   document.getElementById('tabs').innerHTML = TABS.map(([k,l])=>`<button class="${k===TAB?'on':''}" onclick="setTab('${k}')">${l}${n[k]!==''?`<span class="n">${n[k]}</span>`:''}</button>`).join('');
   document.querySelectorAll('section[data-tab]').forEach(sct=>sct.classList.toggle('on', sct.dataset.tab===TAB));
   const cards=(list,empty)=>list.length?list.map(([r,i])=>renderRun(r,i)).join(''):`<div class="card muted">${empty}</div>`;
-  document.getElementById('runs-active').innerHTML = cards(groups.active, 'No run is simulating or post-processing.');
+  document.getElementById('runs-active').innerHTML = cards(applyFilter('active', groups.active), groups.active.length?'No run matches the filter.':'No run is simulating or post-processing.');
   // upcoming: in start order (scheduled runs by site and position), then runs not scheduled (paused, held, not started)
   const rank=r=>{const qp=queuePos(r.name); return qp?[0,qp.site,qp.pos]:[1,r.site||'',0];};
   groups.upcoming.sort(([a],[b])=>{const x=rank(a), y=rank(b); return x[0]-y[0] || (x[1]<y[1]?-1:x[1]>y[1]?1:0) || x[2]-y[2];});
@@ -390,7 +436,7 @@ function renderTabs(){
   const order=Q.length?`<div class="card"><b>Start order</b> <span class="muted small">per site: lower priority number first, then the earlier scheduled; a run starts when its site has a free slot (max running / max waiting in PBS) and its queue is open</span>
     <table style="margin-top:6px"><tr><th>site</th><th>#</th><th>run</th><th>priority</th><th>scheduled</th><th>waiting for</th></tr>${
     Q.map(x=>{const qp=queuePos(x.run); return `<tr><td>${h(x.site||'')}</td><td><b>${qp.pos}</b></td><td>${h(x.run)}${x.restart?' <span class="muted small">(restart)</span>':''}</td><td>${h(x.priority)}</td><td>${ago(x.t)}</td><td class="small">${h(x.wait||'submitting')}</td></tr>`;}).join('')}</table></div>`:'';
-  document.getElementById('runs-upcoming').innerHTML = order + cards(groups.upcoming, 'No registered run is waiting to start.');
+  document.getElementById('runs-upcoming').innerHTML = order + cards(applyFilter('upcoming', groups.upcoming), groups.upcoming.length?'No run matches the filter.':'No registered run is waiting to start.');
   const fin=groups.finished.filter(([r])=>r.phase!=='purged'), purged=groups.finished.filter(([r])=>r.phase==='purged');
   document.getElementById('runs-finished').innerHTML = (fin.length?fin.map(([r,i])=>renderFinished(r,i)).join(''):'<div class="card muted">No archived run with data in scratch.</div>') +
     (purged.length?`<div class="card"><b>Purged</b> <span class="muted small">archived; scratch data deleted</span><table style="margin-top:6px"><tr><th>run</th><th>site</th><th>archive</th><th>purged</th></tr>${
