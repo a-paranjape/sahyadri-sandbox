@@ -1,0 +1,93 @@
+Three realizations of the $L=200\,h^{-1}$Mpc, $2048^3$ pkdgrav3 box (\texttt{Sahyadri\_L200N2048/default2048}, r3, r4, r5:
+same cosmology, different random seeds), $z=0$, measured with the three post-processing stages that use the code's
+potential: stacked potential profiles (\texttt{vprof}), the halo--halo potential cross-correlation (\texttt{xcorr}), and the
+dipole of the correlation function from the gravitational redshift (\texttt{ximult}). The results are in the locked
+archive of each run (\texttt{halos/<run>/xcorr/} and \texttt{vprof/}, added 6 Dec 2026 with the SHA-256 procedure of the run archive).
+All three use host halos ($\texttt{pid}=-1$) of the Rockstar catalogues with $M_{\rm vir}$ edges $10^{10}$, $10^{11}$,
+$5\times10^{11}$, $2\times10^{12}$, $10^{13}$, $5\times10^{13}$, $2\times10^{14}$, $10^{16}\,h^{-1}M_\odot$ (vprof, xcorr; bins 0--6)
+and the same edges from $10^{11}$ (ximult; bins 0--5).
+
+\paragraph{How they were measured (pawna, 5--6 Dec 2026).}
+\emph{xcorr}: \texttt{halo\_potential\_xcorr.py}, 30 logarithmic bins $0.2$--$50\,h^{-1}$Mpc, all 28 mass-bin pairs, five potential
+columns (here $\phi_{R_{\rm vir}}$), $3^3$ jackknife regions, 16 cores, 1 minute each.
+\emph{ximult}: the settings of Sec.~\ref{sec:ximult2048} (\texttt{--sbins lin:0,100,2}, \texttt{--phi phi\_rs,phi\_Rvir},
+line of sight $z$, 32 cores, 4 minutes each).
+\emph{vprof}: \texttt{halo\_potential\_profile.py}, volume weighting, 36 logarithmic radial bins $0.02$--$50\,h^{-1}$Mpc, at most
+20\,000 halos per mass bin (random, seed 0), 9\% of the particles (\texttt{--pkc-subsamples 1,3,5}), $3^3$ jackknife, 32 cores,
+57--63 minutes and 91--97\,GB resident per run. The potential is put on a $2048^3$ grid (\texttt{--vgrid 2048}, cell
+$0.098\,h^{-1}$Mpc, 34\,GB). This is a smaller grid than the default of twice the particle grid per side ($4096^3$,
+275\,GB), which ran r3 out of memory (exit 137 after 3.8 h, 213\,GB resident); the $512^3$ boxes of
+Sec.~\ref{sec:boxsize} used the default grid, so the innermost bins are not directly comparable to those.
+
+\paragraph{Profiles.}
+Fig.~\ref{fig:r345_vprof} shows $\langle\phi\rangle(r)$ for the four highest mass bins. The three realizations agree within
+the jackknife bands at all radii. The differences between the runs are close to a constant offset in $r$ (the lower panels),
+which is what a shift of the box-mean potential by the large modes of each realization would give; r4 lies lowest in the three lower
+bins (by $0.22$, $0.37$ and $0.35$ of the mean jackknife error), and in the top bin ($\sim\!80$ halos) r5 is lowest ($0.8$) with r3 highest ($0.6$).
+The standard deviation of the three runs is $0.20$, $0.33$, $0.35$ and $0.71$ of the mean jackknife error in the bins
+$2\times10^{12}$--$10^{13}$, $10^{13}$--$5\times10^{13}$, $5\times10^{13}$--$2\times10^{14}$ and $>2\times10^{14}$ (median over the
+36 radial bins). With three runs this scatter has two degrees of freedom, so it only shows that the within-box jackknife errors
+are not too small; it does not measure them.
+
+\paragraph{Cross-correlation.}
+Fig.~\ref{fig:r345_xcorr} shows the structure function $\langle(\phi_i-\phi_j)^2\rangle^{1/2}$ of $\phi_{R_{\rm vir}}$ for three auto pairs and the
+mean difference $\langle\phi_i-\phi_j\rangle$ for three cross pairs. The runs agree within the errors up to
+$r\sim5\,h^{-1}$Mpc; beyond this r4 has a structure function 10--15\% higher than r3 and r5 for the two lowest auto pairs
+(at $r=40\,h^{-1}$Mpc, $1.15\times10^6$ against $1.0\times10^6$\,km\,s$^{-1}$ in the lowest) and a $\sim10$\% lower mean difference for the
+two pairs containing the $5\times10^{13}$--$2\times10^{14}$ bin (8--12\%); r4 is also the lowest in the profile of the three lower
+mass bins, as expected if the large-scale potential of the box sets both. The scatter over the three runs is $0.55$--$0.98$ of the jackknife error, median over the
+bins of each pair.
+
+\paragraph{Gravitational-redshift dipole.}
+Fig.~\ref{fig:r345_ximult} and Table~\ref{tab:r345} give the dipole averaged over $10<s<40\,h^{-1}$Mpc. All 24 values (four pairs, two columns, three runs)
+are consistent with zero. The heavy pairs (2--4, 3--4) are also consistent with the mean-shift estimate
+$-(\langle v_g\rangle_B-\langle v_g\rangle_A)/(aH)\,{\rm d}\xi_0/{\rm d}s$ (estimate $0.5$--$0.75\times10^{-3}$, errors $0.6$--$1.4\times10^{-3}$).
+The low-mass pairs (0--3, 1--3) have estimates of $0.12$--$0.18\times10^{-3}$ and measured means of $-0.01$ to $0.01\times10^{-3}$ with
+errors of the mean of about $0.03\times10^{-3}$ (from the scatter of the three runs; $0.06$--$0.13$ per run), so they lie below the estimate, by about
+$4$--$5$ of these errors for the $0$--$3$ pair; the estimate is not reproduced at large $s$ for these pairs. The three runs scatter by $0.37$ of the
+jackknife error (median over the eight pair--column combinations). The mean $v_g$ of the host halos for $\phi_{r_s}$ is
+$1.16$, $1.44$, $2.11$, $3.88$, $8.02$, $16.7$\,km\,s$^{-1}$ (r3), $1.28$, $1.62$, $2.26$, $4.18$, $8.37$, $17.2$ (r4) and
+$1.15$, $1.45$, $2.10$, $3.95$, $7.96$, $18.4$ (r5) for bins 0--5; r4 is again the highest in each of the first five.
+The halo numbers per bin agree to a few per cent between the runs ($2.05$, $2.06$, $2.06\times10^5$ in bin 0; 82, 64, 65 in the top bin).
+
+\paragraph{Summary.}
+The three statistics give the same picture in the three realizations; the realization-to-realization differences are at most
+$\sim15$\% (structure function at large $r$), within the jackknife errors for the profile and the dipole, and r4 is the
+outlier in the profile (lower bins), the structure function and $\langle v_g\rangle$, which suggests a common cause such as the
+large-scale modes of the box (not tested). The $L=200\,h^{-1}$Mpc box therefore has box-to-box differences of this size that are not removed
+by averaging over halos; a larger box or more realizations would be needed to reduce them. (Whether the box-to-box scatter itself
+is consistent with the linear-theory shift of Sec.~\ref{sec:boxsize} was not tested here.)
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figs/r345_vprof.pdf}
+\caption{Stacked potential $\langle\phi\rangle(r)$ (volume weighting, jackknife bands) of the four highest host mass bins ($M_{\rm vir}$
+in $h^{-1}M_\odot$) for the three realizations, $z=0$, and below each the run minus the three-run mean in units of the
+mean jackknife error.}
+\label{fig:r345_vprof}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figs/r345_xcorr.pdf}
+\caption{Potential cross-correlation of $\phi_{R_{\rm vir}}$ for the three realizations: structure function of three auto pairs (top)
+and mean difference of three cross pairs (bottom), logarithmic $r$ bins, jackknife errors.}
+\label{fig:r345_xcorr}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.85\textwidth]{figs/r345_ximult.pdf}
+\caption{Gravitational-redshift dipole averaged over $10<s<40\,h^{-1}$Mpc for $\phi_{r_s}$ (left) and $\phi_{R_{\rm vir}}$ (right), three
+realizations; bars: mean-shift estimate. Pairs are ximult mass-bin indices 0--5 (lower edges $10^{11}$, $5\times10^{11}$,
+$2\times10^{12}$, $10^{13}$, $5\times10^{13}$, $2\times10^{14}$\,$h^{-1}M_\odot$).}
+\label{fig:r345_ximult}
+\end{figure}
+
+\begin{table}[ht]
+\centering\small
+\input{r345_table.tex}
+\caption{Dipole $\langle\xi_1^{\rm grav}-\xi_1^{\rm real}\rangle_{10<s<40}$ in units of $10^{-3}$ for the three realizations, their mean
+and sample standard deviation, and the mean-shift estimate (of r3).}
+\label{tab:r345}
+\end{table}
