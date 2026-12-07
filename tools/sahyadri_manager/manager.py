@@ -3592,12 +3592,15 @@ class Manager:
                 return 'acknowledged; use "restart simulation" to continue from the newest checkpoint'
             return 'resubmitted %s' % st
         if act == 'postprocess':
-            # optional products (postprocess.sh): vpot -> fits -> verify; xcorr -> verify; all. Before the archive only:
+            # optional products (postprocess.sh): vpot -> fits -> verify; xcorr -> verify; parquet -> verify (PARQUET=1); all. Before the archive only:
             # they change kept files, and the archive is read-only once checked
             chains = dict(vpot='vpot,fits,verify', xcorr='xcorr,verify', vprof='vprof,verify',
                           all='vpot,fits,xcorr,vprof,verify')
             if run.E.get('PARQUET', '0') == '1':      # FITS written again: the Parquet copy too
                 chains = {k: v.replace('fits,', 'fits,parquet,') for k, v in chains.items()}
+                # the Parquet copy again, then verify: when verify refused the order of the fits and parquet stages
+                # (event times come from node clocks that differ by minutes); a new parquet job is later by days
+                chains['parquet'] = 'parquet,verify'
             what = a.get('what')
             if what not in chains:
                 raise ValueError('what must be one of %s' % ', '.join(chains))
