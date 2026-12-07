@@ -60,7 +60,9 @@ Runs on another site (cfg sites.<name>: pegasus, swarm; run.conf written there b
     it), at most max_pulls at a time; trash/undo/purge on the site with scratch_ops.py over ssh
 """
 import datetime
+import difflib
 import glob
+import hashlib
 import http.server
 import json
 import os
@@ -252,7 +254,7 @@ def archive_estimate(E, plan):
 STAGES = ['sim', 'rockstar', 'ctrees', 'vahc', 'fits', 'parquet', 'verify', 'archive']
 # actions that read the archive on /storage (NFS, can take minutes when it is busy): run in a worker thread, the
 # run marked busy (no automation for it meanwhile), so events of the other runs are still handled
-SLOW = ('check_trash', 'approve_trash', 'undo_trash', 'approve_purge')
+SLOW = ('check_trash', 'trash_info', 'approve_trash', 'undo_trash', 'approve_purge')
 
 
 def now():
@@ -3357,7 +3359,8 @@ class Manager:
 
         Actions: add_run, unretire, refresh, set_queue, set_maint, set_limits, delete_preview, delete_run, remove_run,
         dismiss_alert, pause, resume, reload_conf, schedule, set_priority, unschedule, submit_sim (``restart``),
-        retry, postprocess, ack, check_trash, approve_trash, undo_trash, approve_purge. Returns a message; raises
+        retry, postprocess, ack, check_trash, trash_info, approve_trash (``override`` = justification), undo_trash,
+        approve_purge. Returns a message; raises
         ValueError for a refused action. Slow actions run in a worker thread (:meth:`slow_action`).
         """
         name, act = a.get('run'), a.get('action')
@@ -3619,8 +3622,10 @@ class Manager:
             return 'acknowledged'
         if act == 'check_trash':
             return self.cleanup_check(run)[1]
+        if act == 'trash_info':
+            return self.trash_info(run)
         if act == 'approve_trash':
-            return self.to_trash(run)
+            return self.to_trash(run, a.get('override'))
         if act == 'undo_trash':
             return self.undo_trash(run)
         if act == 'approve_purge':
@@ -3692,16 +3697,26 @@ class Manager:
         return 'added %s' % conf
 
     # ------------------------------------------------------------------ deletion (after approval only)
-    def cleanup_check(self, run):
-        """(ok, message): may the run's scratch data be moved to the trash?"""
+    def cleanup_scan(self, run):
+        """Look at what stands between a run and the trash: dict(fatal=[...], changed=[...], files, bytes, size, scr).
+
+        ``fatal``: reasons that nothing can overrule (jobs active, no passed verify and archive, archive copy missing or
+        different from the manifest, a kept file that is not in the manifest). ``changed``: kept files that are in the
+        manifest but differ on scratch (size or time) after the archive, each with the archived and the present size
+        and time and, for a local run, the SHA-256 now and a short unified diff of a small text file.
+        """
+        out = dict(fatal=[], changed=[], files=0, bytes=0, size=None, scr='')
         if run.ms.get('purged'):
-            return False, 'already purged: %s' % run.ms['purged'].get('dir')
+            out['fatal'].append('already purged: %s' % run.ms['purged'].get('dir'))
+            return out
         if run.ms.get('trash'):
-            return False, 'already in the trash: %s' % run.ms['trash'].get('dir')
+            out['fatal'].append('already in the trash: %s' % run.ms['trash'].get('dir'))
+            return out
         E, P = run.E, run.P
         D = self.derive(run)
         if D['active']:
-            return False, 'jobs of this run are queued or running: %s' % ', '.join(j['job'] for j in D['active'])
+            out['fatal'].append('jobs of this run are queued or running: %s' % ', '.join(j['job'] for j in D['active']))
+            return out
         v, a = D['verify'], D['archive']
         vf, mf = os.path.join(P['state'], 'verify.json'), os.path.join(P['state'], 'MANIFEST.json')
         # order by file times (one file server), not by event times (node clocks differ by minutes); a remote run:
@@ -3712,25 +3727,28 @@ class Manager:
         else:
             fresh = os.path.isfile(vf) and os.path.isfile(mf) and os.path.getmtime(mf) > os.path.getmtime(vf)
         if not (v and int(v.get('ok', 0)) and a and int(a.get('ok', 0)) and fresh):
-            return False, 'needs a passed verify followed by a passed archive'
+            out['fatal'].append('needs a passed verify followed by a passed archive')
+            return out
         if not E.get('ARCHIVE'):
-            return False, 'ARCHIVE not set'
+            out['fatal'].append('ARCHIVE not set')
+            return out
         man = os.path.join(E['ARCHIVE'], P['rel']['state'], 'MANIFEST.json')
         if not os.path.isfile(man):
-            return False, 'no manifest %s' % man
+            out['fatal'].append('no manifest %s' % man)
+            return out
         M = json.load(open(man))
         if not M.get('complete'):
-            return False, 'manifest not complete'
+            out['fatal'].append('manifest not complete')
+            return out
         rows = {r['path']: r for r in M['files']}
-        nbad, msgs = 0, []
         for r in M['files']:
             dst = os.path.join(E['ARCHIVE'], r['path'])
             if not os.path.isfile(dst) or os.path.getsize(dst) != r['size'] or r.get('sha256_dst') != r['sha256']:
-                nbad += 1
-                msgs.append('archive copy wrong or missing: %s' % r['path'])
+                out['fatal'].append('archive copy wrong or missing: %s' % r['path'])
         # every file the retention plan keeps now must be in the manifest, unchanged
         # (the cosmology files are shared by the realisations and rewritten by each set-up, with its time in a
         # comment: they count as unchanged when their content without comment lines equals the archived copy's)
+        src_of = {}
         if run.remote:      # listed on the run's site
             st_out = self.remote_ops(run, 'stat')
             now_files = {rel: tuple(v) for rel, v in st_out['files'].items()}
@@ -3742,26 +3760,89 @@ class Manager:
                     continue
                 st = os.stat(src)
                 now_files[rel] = (st.st_size, st.st_mtime)
+                src_of[rel] = src
                 if cat == 'cosmo':
                     content[rel] = retention.content_sha(src)
         for rel, (size, mtime) in now_files.items():
             r = rows.get(rel)
             if r is None:
-                nbad += 1
-                msgs.append('kept file not in the manifest: %s' % rel)
+                out['fatal'].append('kept file not in the manifest: %s' % rel)
             elif r['size'] != size or abs(r['mtime'] - mtime) > 1e-6:
                 arch = os.path.join(E['ARCHIVE'], rel)
                 if rel in content and os.path.isfile(arch) and retention.content_sha(arch) == content[rel]:
                     continue
-                nbad += 1
-                msgs.append('kept file changed after the archive: %s' % rel)
-        if nbad:
-            return False, '%d problem(s): %s' % (nbad, '; '.join(msgs[:10]))
+                out['changed'].append(self._change_detail(rel, r, size, mtime, src_of.get(rel), arch))
         size = run.scratch_bytes
-        scr = ('%s:%s' % (run.site, E['REMOTE_SCRATCH'])) if run.remote else E['SCRATCH']
-        return True, ('OK: %d files in the archive (%s), checked; scratch %s/%s and %s/%s (%s) can go to the trash'
-                      % (len(M['files']), retention.human(M['bytes']), scr, P['rel']['sim'], scr,
-                         P['rel']['halo'], retention.human(size) if size is not None else '?'))
+        out.update(files=len(M['files']), bytes=M['bytes'], size=size,
+                   scr=('%s:%s' % (run.site, E['REMOTE_SCRATCH'])) if run.remote else E['SCRATCH'])
+        return out
+
+    @staticmethod
+    def _change_detail(rel, row, size, mtime, src, arch):
+        """One changed kept file: archived and present size and time; local file also SHA-256 (up to 256 MB) and a
+        unified diff against the archived copy (text files up to 200 kB, at most 60 lines)."""
+        d = dict(rel=rel, old_size=row['size'], new_size=size, old_mtime=row['mtime'], new_mtime=mtime,
+                 src=src, sha256_now=None, diff=None)
+        if not src:
+            return d
+        try:
+            if size <= 256 << 20:
+                h = hashlib.sha256()
+                with open(src, 'rb') as f:
+                    for blk in iter(lambda: f.read(1 << 22), b''):
+                        h.update(blk)
+                d['sha256_now'] = h.hexdigest()
+            if size <= 200000 and row['size'] <= 200000 and os.path.isfile(arch):
+                old = open(arch, 'rb').read().decode('utf-8').splitlines()
+                new = open(src, 'rb').read().decode('utf-8').splitlines()
+                dl = [l[:200] for l in difflib.unified_diff(old, new, 'archive', 'scratch', lineterm='', n=1)]
+                d['diff'] = '\n'.join(dl[:60] + (['... %d more lines' % (len(dl) - 60)] if len(dl) > 60 else []))
+        except (OSError, UnicodeDecodeError):
+            pass
+        return d
+
+    @staticmethod
+    def _change_text(c):
+        """One line (plus the diff, if any) about a changed kept file, for the page and the log."""
+        t = lambda x: time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(x))  # noqa: E731
+        s = ('kept file changed after the archive: %s (archived %d B, %s; now %d B, %s)'
+             % (c['rel'], c['old_size'], t(c['old_mtime']), c['new_size'], t(c['new_mtime'])))
+        return s + ('\n' + c['diff'] if c.get('diff') else '')
+
+    def cleanup_check(self, run, override=None):
+        """(ok, message): may the run's scratch data be moved to the trash?
+
+        A kept file that changed after the archive stops the move; the message says which file, how (size and time
+        archived and now, a diff for a small text file). With ``override`` (a written justification of at least 15
+        characters) such changes alone no longer stop it; everything else in :meth:`cleanup_scan` still does.
+        """
+        sc = self.cleanup_scan(run)
+        if sc['fatal']:
+            msgs = sc['fatal']
+            if len(msgs) == 1 and not sc['changed']:
+                return False, msgs[0]
+            return False, '%d problem(s): %s' % (len(msgs) + len(sc['changed']), '; '.join(msgs[:10]))
+        if sc['changed'] and not override:
+            return False, ('%d kept file(s) changed after the archive; the move needs a written justification '
+                           '(page: "Move scratch data to the trash..."):\n%s'
+                           % (len(sc['changed']), '\n'.join(self._change_text(c) for c in sc['changed'][:10])))
+        E, P = run.E, run.P
+        size = sc['size']
+        extra = ''
+        if sc['changed']:
+            extra = ' [OVERRIDE for %d changed file(s): %s]' % (len(sc['changed']), override.strip())
+        return True, ('OK: %d files in the archive (%s), checked; scratch %s/%s and %s/%s (%s) can go to the trash%s'
+                      % (sc['files'], retention.human(sc['bytes']), sc['scr'], P['rel']['sim'], sc['scr'],
+                         P['rel']['halo'], retention.human(size) if size is not None else '?', extra))
+
+    def trash_info(self, run):
+        """For the page: dict(ok, overridable, message, changed=[...]) of the check, as data."""
+        sc = self.cleanup_scan(run)
+        ok, msg = self.cleanup_check(run) if not sc['fatal'] else (False, '; '.join(sc['fatal'][:10]))
+        ch = [dict(c, text=self._change_text(c)) for c in sc['changed']]
+        for c in ch:
+            c.pop('src', None)
+        return dict(ok=ok, overridable=bool(not sc['fatal'] and sc['changed']), message=msg, changed=ch)
 
     def _guard(self, run, path, under):
         """Resolve ``path`` and refuse (ValueError) unless it lies strictly inside ``under`` and contains the
@@ -3774,21 +3855,45 @@ class Manager:
             raise ValueError('refusing: %s does not contain the run name' % rp)
         return rp
 
-    def to_trash(self, run):
+    def to_trash(self, run, override=None):
         """Move the run's scratch data to ``SCRATCH/.trash/<run>_<time>`` after ``cleanup_check`` passed.
+
+        ``override``: written justification (>= 15 characters) to move although kept files changed after the archive;
+        it is stored with the trash record, logged in ``trash_overrides.jsonl`` next to the manager's socket, and the
+        changed files up to 5 MB are copied there before the move.
 
         Only a move (undo possible until the purge); a remote run is moved on its site. Returns a message.
         """
         if run.ms.get('trash'):     # e.g. a second click: the run directory is gone, the check below cannot run
             raise ValueError('already in the trash: %s (undo, or approve the purge)' % run.ms['trash']['dir'])
-        ok, msg = self.cleanup_check(run)
+        if override is not None:
+            override = str(override).strip()
+            if len(override) < 15:
+                raise ValueError('not moved: the justification needs at least 15 characters')
+        ok, msg = self.cleanup_check(run, override)
         if not ok:
             raise ValueError('not moved: ' + msg)
         E, P = run.E, run.P
+        ov = None
+        if override:
+            sc = self.cleanup_scan(run)
+            if sc['changed']:
+                ov = dict(reason=override, t=now(), files=[{k: v for k, v in c.items() if k != 'src'}
+                                                           for c in sc['changed']])
+                odir = os.path.join(os.path.dirname(SOCK), 'trash_overrides',
+                                    '%s_r%s_%s' % (E['STEM'].replace('/', '_'), E['REAL'], time.strftime('%Y%m%dT%H%M%S')))
+                for c in sc['changed']:       # keep small changed files (run.conf and the like) beyond a purge
+                    if c.get('src') and c['new_size'] <= 5 << 20:
+                        os.makedirs(os.path.dirname(os.path.join(odir, c['rel'])), exist_ok=True)
+                        shutil.copy2(c['src'], os.path.join(odir, c['rel']))
+                ov['copies'] = odir if os.path.isdir(odir) else None
+                with open(os.path.join(os.path.dirname(SOCK), 'trash_overrides.jsonl'), 'a') as f:
+                    f.write(json.dumps(dict(run=run.name, **ov)) + '\n')
         if run.remote:
             out = self.remote_ops(run, 'trash', time.strftime('%Y%m%dT%H%M%S'))
-            run.ms['trash'] = dict(dir=out['dir'], moved=out['moved'], t=now(), check=msg, site=run.site)
-            run.note('moved to trash on %s: %s: %s' % (run.site, out['dir'], ', '.join(m[0] for m in out['moved'])))
+            run.ms['trash'] = dict(dir=out['dir'], moved=out['moved'], t=now(), check=msg, site=run.site, override=ov)
+            run.note('moved to trash on %s: %s: %s%s' % (run.site, out['dir'], ', '.join(m[0] for m in out['moved']),
+                                                         ' (OVERRIDE, justification: %s)' % override if ov else ''))
             return 'moved to %s:%s (undo possible until purged)' % (run.site, out['dir'])
         tdir = os.path.join(E['SCRATCH'], '.trash', '%s_r%s_%s' % (E['STEM'].replace('/', '_'), E['REAL'],
                                                                   time.strftime('%Y%m%dT%H%M%S')))
@@ -3800,8 +3905,9 @@ class Manager:
                 dst = os.path.join(tdir, k)
                 os.rename(src, dst)
                 moved.append([src, dst])
-        run.ms['trash'] = dict(dir=tdir, moved=moved, t=now(), check=msg)
-        run.note('moved to trash %s: %s' % (tdir, ', '.join(m[0] for m in moved)))
+        run.ms['trash'] = dict(dir=tdir, moved=moved, t=now(), check=msg, override=ov)
+        run.note('moved to trash %s: %s%s' % (tdir, ', '.join(m[0] for m in moved),
+                                               ' (OVERRIDE, justification: %s)' % override if ov else ''))
         return 'moved to %s (undo possible until purged)' % tdir
 
     def retire(self, name, why):

@@ -1459,7 +1459,8 @@ Carry out an action from the page or the CLI (dict `a` with `action` and its arg
 
 Actions: add\_run, unretire, refresh, set\_queue, set\_maint, set\_limits, delete\_preview, delete\_run, remove\_run,
 dismiss\_alert, pause, resume, reload\_conf, schedule, set\_priority, unschedule, submit\_sim (`restart`),
-retry, postprocess, ack, check\_trash, approve\_trash, undo\_trash, approve\_purge. Returns a message; raises
+retry, postprocess, ack, check\_trash, trash\_info, approve\_trash (`override` = justification), undo\_trash,
+approve\_purge. Returns a message; raises
 ValueError for a refused action. Slow actions run in a worker thread (`slow_action`).
 
 ### Manager.outstanding
@@ -1489,13 +1490,55 @@ Register a run from `conf` (a local path, or `site:/path` for a run on another s
 A remote run.conf is mirrored first. Refuses a missing file and a second run with the same name (names
 address runs on the page, in the CLI and in the plan file). Returns a message.
 
+### Manager.cleanup_scan
+
+```python
+cleanup_scan(self, run)
+```
+
+Look at what stands between a run and the trash: dict(fatal=[...], changed=[...], files, bytes, size, scr).
+
+`fatal`: reasons that nothing can overrule (jobs active, no passed verify and archive, archive copy missing or
+different from the manifest, a kept file that is not in the manifest). `changed`: kept files that are in the
+manifest but differ on scratch (size or time) after the archive, each with the archived and the present size
+and time and, for a local run, the SHA-256 now and a short unified diff of a small text file.
+
+### Manager._change_detail
+
+```python
+_change_detail(rel, row, size, mtime, src, arch)
+```
+
+One changed kept file: archived and present size and time; local file also SHA-256 (up to 256 MB) and a
+unified diff against the archived copy (text files up to 200 kB, at most 60 lines).
+
+### Manager._change_text
+
+```python
+_change_text(c)
+```
+
+One line (plus the diff, if any) about a changed kept file, for the page and the log.
+
 ### Manager.cleanup_check
 
 ```python
-cleanup_check(self, run)
+cleanup_check(self, run, override=None)
 ```
 
 (ok, message): may the run's scratch data be moved to the trash?
+
+A kept file that changed after the archive stops the move; the message says which file, how (size and time
+archived and now, a diff for a small text file). With `override` (a written justification of at least 15
+characters) such changes alone no longer stop it; everything else in `cleanup_scan` still does.
+
+### Manager.trash_info
+
+```python
+trash_info(self, run)
+```
+
+For the page: dict(ok, overridable, message, changed=[...]) of the check, as data.
 
 ### Manager._guard
 
@@ -1509,10 +1552,14 @@ run's name: a safety net for every move and delete.
 ### Manager.to_trash
 
 ```python
-to_trash(self, run)
+to_trash(self, run, override=None)
 ```
 
 Move the run's scratch data to `SCRATCH/.trash/<run>_<time>` after `cleanup_check` passed.
+
+`override`: written justification (&gt;= 15 characters) to move although kept files changed after the archive;
+it is stored with the trash record, logged in `trash_overrides.jsonl` next to the manager's socket, and the
+changed files up to 5 MB are copied there before the move.
 
 Only a move (undo possible until the purge); a remote run is moved on its site. Returns a message.
 

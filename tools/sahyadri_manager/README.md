@@ -358,5 +358,14 @@ ARCHIVE_FILE_MODE=0444; ARCHIVE_DIR_MODE=0555
      entry is in the archive with the right size and checksum, and that every currently kept file is in the
      manifest and unchanged since;
    - then renames `sims/<stem>/r<real>` and `halos/<stem>/r<real>` to `<SCRATCH>/.trash/…`. This can be undone.
+   - **Kept file changed after the archive** (e.g. a `run.conf` edited for a later post-processing stage): *Check* lists
+     each such file with its archived and present size and time and, for a local text file up to 200 kB, a diff against
+     the archived copy. *Move scratch data to the trash…* then opens a dialog with the same list and a text box; the
+     move goes ahead only with a written justification of at least 15 characters (action `approve_trash` with
+     `override`). Only this case can be overruled: an active job, a verify or archive that has not passed, an archive
+     copy that is missing or differs from the manifest, and a kept file that is not in the manifest still refuse.
+     The justification is stored with the run's trash record and in its notes, appended with the changed files to
+     `~/.sahyadri_mgr/trash_overrides.jsonl`, and files up to 5 MB are copied to `~/.sahyadri_mgr/trash_overrides/<run>_<time>/`
+     before the move, since a purge deletes them. A run of another site shows sizes and times but no diff or SHA-256.
 4. **Purge** (after you type the run name): checks the archive copies again, then deletes the trash directory.
    Only paths inside `<SCRATCH>/.trash/` are deleted.

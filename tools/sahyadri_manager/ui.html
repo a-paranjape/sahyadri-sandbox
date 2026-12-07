@@ -50,7 +50,7 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; 
 .fail { border: 1px solid var(--bad); background: var(--badbg); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
 .legend span { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 3px 0 10px; vertical-align: -1px; }
 input[type=text] { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--ink); width: min(620px, 100%); }
-#toast { position: fixed; bottom: 16px; right: 16px; max-width: 520px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; display: none; box-shadow: 0 4px 18px rgba(0,0,0,.15); }
+#toast { white-space: pre-wrap; max-height: 70vh; overflow: auto; font-size: 12px; position: fixed; bottom: 16px; right: 16px; max-width: 520px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; display: none; box-shadow: 0 4px 18px rgba(0,0,0,.15); }
 @media (max-width: 720px) { .stages { grid-template-columns: repeat(4, 1fr); } }
 .tabs { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 14px; font-weight: 600; color: var(--muted); }
@@ -105,7 +105,7 @@ function hum(b){ if(b==null) return '?'; const u=['B','KB','MB','GB','TB','PB'];
 function ago(t){ if(!t) return '—'; const d=(Date.now()/1000-t); if(d<0) return 'in '+dur(-d); return dur(d)+' ago'; }
 function dur(s){ s=Math.round(s); if(s<90) return s+' s'; if(s<5400) return Math.round(s/60)+' min'; if(s<172800) return (s/3600).toFixed(1)+' h'; return (s/86400).toFixed(1)+' d'; }
 function when(t){ return t ? new Date(t*1000).toLocaleString() : '—'; }
-function toast(msg, ok){ const t=document.getElementById('toast'); t.innerHTML=(ok?'':'<b style="color:var(--bad)">Error: </b>')+h(msg); t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none', ok?5000:15000); }
+function toast(msg, ok){ const t=document.getElementById('toast'); t.innerHTML=(ok?'':'<b style="color:var(--bad)">Error: </b>')+h(msg); t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none', ok?5000:(String(msg).length>300?60000:15000)); }
 async function act(a){
   try {
     const r = await fetch('/api/action', {method:'POST', headers:{'Content-Type':'application/json','X-Sahyadri':'1'}, body: JSON.stringify(a)});
@@ -248,9 +248,38 @@ function pkPanel(pk){
     <div class="small muted">large-scale bias at z = ${L.z!=null?(+L.z).toFixed(2):'—'}: ${h(b1)||'—'}</div>
     ${pk.plot?`<img alt="P(k) summary" src="/api/file?path=${encodeURIComponent(pk.plot)}&t=${Date.now()>>16}" style="width:100%;max-width:1200px;margin-top:8px;border:1px solid var(--line);border-radius:6px;background:#fff">`:''}`;
 }
-function trash(name){
-  if(!confirm('Move the scratch data of '+name+' to the trash?\n\nThe manager first re-checks that every kept file is in the archive and unchanged. The move can be undone until you purge.')) return;
-  act({run:name, action:'approve_trash'});
+async function trash(name){
+  // ask the manager first (trash_info): a plain pass goes ahead after a confirm; a refusal only because kept files
+  // changed after the archive offers the move with a written justification; any other refusal is shown as it is
+  let j;
+  try {
+    const r = await fetch('/api/action', {method:'POST', headers:{'Content-Type':'application/json','X-Sahyadri':'1'},
+                                           body: JSON.stringify({run:name, action:'trash_info'})});
+    j = await r.json();
+  } catch(e){ toast(String(e), false); return; }
+  if(!j.ok){ toast(j.result, false); return; }
+  const I = j.result;
+  if(I.ok){
+    if(!confirm('Move the scratch data of '+name+' to the trash?\n\nThe manager has re-checked that every kept file is in the archive and unchanged. The move can be undone until you purge.')) return;
+    act({run:name, action:'approve_trash'});
+    return;
+  }
+  if(!I.overridable){ toast(I.message, false); return; }
+  const rows = I.changed.map(c=>`<div class="small"><b>${h(c.rel)}</b><br>archived ${c.old_size} B, ${h(when(c.old_mtime))} · now ${c.new_size} B, ${h(when(c.new_mtime))}${c.sha256_now?` · sha256 now ${h(c.sha256_now.slice(0,16))}…`:''}${c.diff?`<pre style="max-height:220px;overflow:auto;margin:4px 0 8px">${h(c.diff)}</pre>`:'<br><span class="muted">no diff (large or binary file, or a file of another site)</span>'}</div>`).join('');
+  let dlg = document.getElementById('trashdlg');
+  if(!dlg){ dlg=document.createElement('dialog'); dlg.id='trashdlg'; dlg.style.cssText='max-width:760px;width:92vw;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit'; document.body.appendChild(dlg); }
+  dlg.innerHTML=`<h3 style="margin:0 0 6px">${h(name)}: kept files changed after the archive</h3>
+    <div class="small muted">The archive copy is intact (checked against the manifest); only the files below differ on scratch.
+    The move is a move into the trash, can be undone until the purge, and a purge deletes the changed files for good
+    (small ones are also copied to ~/.sahyadri_mgr/trash_overrides/). The justification is stored with the run and logged.</div>
+    <div style="margin:10px 0">${rows}</div>
+    <textarea id="trashwhy" rows="3" style="width:100%;box-sizing:border-box" placeholder="Why is it fine to trash although these files changed? (at least 15 characters)"></textarea>
+    <div class="row" style="margin-top:8px"><span class="sp"></span><button id="trashno">Cancel</button><button class="danger" id="trashgo" disabled>Move to the trash anyway</button></div>`;
+  const why=dlg.querySelector('#trashwhy'), go=dlg.querySelector('#trashgo');
+  why.oninput=()=>{ go.disabled = why.value.trim().length<15; };
+  dlg.querySelector('#trashno').onclick=()=>dlg.close();
+  go.onclick=()=>{ const t=why.value.trim(); dlg.close(); act({run:name, action:'approve_trash', override:t}); };
+  dlg.showModal();
 }
 async function delRun(name){
   // preview from the manager (what is deleted where, and the archive, which stays), then the run name to confirm
