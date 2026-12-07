@@ -400,6 +400,22 @@ function cat(r){
   if(['not started','scheduled'].includes(r.phase) && !(r.jobs||[]).length) return 'upcoming';
   return 'active';
 }
+function bgHtml(r){
+  // progress of a background operation of the run (purge): bar and numbers while it runs, the result after
+  const b=r.bg; if(!b) return '';
+  const pct=b.total_bytes?Math.min(100,100*b.done_bytes/b.total_bytes):0;
+  if(b.status==='running'){
+    const rate=b.del_elapsed>2?b.done_bytes/b.del_elapsed:0;
+    const eta=rate>0&&b.total_bytes?(b.total_bytes-b.done_bytes)/rate:null;
+    const txt=b.phase==='counting'?`counting files… ${b.total_files||0} files, ${hum(b.total_bytes||0)} so far`
+      :b.phase==='deleting'?`${hum(b.done_bytes)} of ${hum(b.total_bytes)} (${pct.toFixed(0)} %) · ${b.done_files} of ${b.total_files} files · ${hum(rate)}/s${eta!=null?' · about '+(eta/60<1?'<1':Math.round(eta/60))+' min left':''}`
+      :h(b.phase);
+    return `<div class="small" style="margin:6px 0"><b>${h(b.op)} ${h(r.name)}</b> <span class="muted">${txt}</span>
+      <div style="height:6px;background:var(--line);border-radius:3px;margin-top:3px"><div style="height:6px;width:${b.phase==='deleting'?pct:0}%;background:#2a78d6;border-radius:3px"></div></div></div>`;
+  }
+  if(b.status==='failed') return `<div class="small" style="margin:6px 0"><b>${h(b.op)} ${h(r.name)}</b> <b style="color:var(--bad)">failed</b> after ${hum(b.done_bytes)} of ${hum(b.total_bytes||0)}: ${h(b.result)}</div>`;
+  return `<div class="small" style="margin:6px 0"><b>${h(b.op)} ${h(r.name)}</b> <span class="badge b-ok">finished</span> <span class="muted">${hum(b.done_bytes)}, ${(b.elapsed/60).toFixed(1)} min · ${h(b.result)}</span></div>`;
+}
 function renderFinished(r, i){
   const A=r.archive||{}, nm=h(r.name);
   const btn = r.phase==='verified (no archive)' ? '<span class="muted small">no ARCHIVE in run.conf: nothing to delete</span>' : r.phase==='in trash'
@@ -408,7 +424,7 @@ function renderFinished(r, i){
   const del = `<button class="danger" onclick="delRun('${nm}')" title="remove from the manager and delete its scratch data; the archive is not touched">Delete run…</button>`;
   return `<div class="card"><div class="row"><b>${nm}</b>${r.site&&r.site!==S.local_site?`<span class="badge b-wait">${h(r.site)}</span>`:''}${phaseBadge(r)}
     <span class="muted small">${h(r.npart)}³ · archive ${A.manifest?h(A.manifest.replace(/\/state\/.*$/,'')):h(r.archive_root||'')} · archived ${A.t?when(A.t):'—'} · scratch ${hum(r.scratch_bytes)}</span>
-    <span class="sp"></span>${btn}${del}</div>
+    <span class="sp"></span>${btn}${del}</div>${bgHtml(r)}
     <details data-k="f${i}" ${openDetails.has('f'+i)?'open':''}><summary>details</summary>${renderRun(r, i)}</details></div>`;
 }
 
@@ -467,7 +483,7 @@ function renderTabs(){
     Q.map(x=>{const qp=queuePos(x.run); return `<tr><td>${h(x.site||'')}</td><td><b>${qp.pos}</b></td><td>${h(x.run)}${x.restart?' <span class="muted small">(restart)</span>':''}</td><td>${h(x.priority)}</td><td>${ago(x.t)}</td><td class="small">${h(x.wait||'submitting')}</td></tr>`;}).join('')}</table></div>`:'';
   document.getElementById('runs-upcoming').innerHTML = order + cards(applyFilter('upcoming', groups.upcoming), groups.upcoming.length?'No run matches the filter.':'No registered run is waiting to start.');
   const fin=groups.finished.filter(([r])=>r.phase!=='purged'), purged=groups.finished.filter(([r])=>r.phase==='purged');
-  document.getElementById('runs-finished').innerHTML = (fin.length?fin.map(([r,i])=>renderFinished(r,i)).join(''):'<div class="card muted">No archived run with data in scratch.</div>') +
+  document.getElementById('runs-finished').innerHTML = ((S.runs||[]).some(r=>r.bg)?`<div class="card"><b>Background operations</b>${(S.runs||[]).filter(r=>r.bg).map(bgHtml).join('')}<span class="muted small">a finished one is shown for an hour</span></div>`:'') + (fin.length?fin.map(([r,i])=>renderFinished(r,i)).join(''):'<div class="card muted">No archived run with data in scratch.</div>') +
     (purged.length?`<div class="card"><b>Purged</b> <span class="muted small">archived; scratch data deleted</span><table style="margin-top:6px"><tr><th>run</th><th>site</th><th>archive</th><th>purged</th></tr>${
       purged.map(([r])=>`<tr><td>${h(r.name)}</td><td>${h(r.site)}</td><td class="small">${h(r.archive_root||'')}</td><td>${r.purged?when(r.purged.t):''}</td></tr>`).join('')}</table></div>`:'');
   // summary
@@ -502,7 +518,8 @@ function renderTabs(){
   document.getElementById('plancard').innerHTML = `<div class="row"><b>Planned runs not yet set up</b><span class="muted small">${h(S.plan_file||'')} (read every few minutes)</span></div>
     ${prow?`<table style="margin-top:6px"><tr><th>line</th><th>run</th><th>queue</th><th>priority</th><th>state</th><th></th></tr>${prow}</table>`:'<div class="muted small" style="margin-top:6px">every planned run is set up</div>'}`;
 }
-async function load(){ try { const r=await fetch('/api/state'); S=await r.json(); render(); } catch(e){ document.getElementById('hdr').textContent='manager not reachable: '+e; } }
+async function load(){ try { const r=await fetch('/api/state'); S=await r.json(); render();
+    clearTimeout(window._lt); if((S.runs||[]).some(r=>r.bg&&r.bg.status==='running')) window._lt=setTimeout(load,5000); } catch(e){ document.getElementById('hdr').textContent='manager not reachable: '+e; } }
 load(); setInterval(load, 15000);
 </script>
 </body>

@@ -1609,11 +1609,25 @@ Move the run's data back from the trash (refused if the original path exists aga
 ### Manager.purge
 
 ```python
-purge(self, run)
+purge(self, run, started=None)
 ```
 
 Delete the run's trash directory for good, after re-checking every archive file against the manifest
 (present, same size). Requires the move to the trash first.
+
+The checks run first and refuse with ValueError. Then `started(message)` is called (the page's request is
+answered there) and the deletion goes on in this thread with its progress in `run.bg` (files and bytes
+counted first, then deleted one by one; a remote run is deleted on its site, without progress). The result,
+also a failure, stays in `run.bg` and the run's notes.
+
+### Manager._rmtree_progress
+
+```python
+_rmtree_progress(self, tdir, bg)
+```
+
+Delete directory `tdir` like shutil.rmtree, counting first and keeping `bg` (files, bytes, phase) up to
+date; symbolic links are removed, never followed. Wakes the main loop every 10 s so the page sees the numbers.
 
 ### Manager.archive_pending
 
@@ -1624,6 +1638,15 @@ archive_pending(self, run, D)
 (estimate, bytes still to come) of the run's archive: the estimate minus the particle batches archived
 already (archive\_partial.json); nothing once archived, in the trash or purged, and nothing for a run that has
 not started (no job, no event: scheduled or planned runs do not count against the archive disk).
+
+### Manager.bg_view
+
+```python
+bg_view(run)
+```
+
+The progress of a background operation of `run` (purge) for the page: a copy with the elapsed times; a
+finished one is shown for an hour.
 
 ### Manager.build_snapshot
 
@@ -1771,7 +1794,7 @@ do_POST(self)
 ```
 
 Queue an action for the main loop and wait (up to 600 s) for its result; 403 without the
-`X-Sahyadri` header, 504 on timeout.
+`X-Sahyadri` header; after 10 min it answers that the action goes on in the background.
 
 ## call
 

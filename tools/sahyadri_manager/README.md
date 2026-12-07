@@ -369,3 +369,9 @@ ARCHIVE_FILE_MODE=0444; ARCHIVE_DIR_MODE=0555
      before the move, since a purge deletes them. A run of another site shows sizes and times but no diff or SHA-256.
 4. **Purge** (after you type the run name): checks the archive copies again, then deletes the trash directory.
    Only paths inside `<SCRATCH>/.trash/` are deleted.
+   The purge runs in the background: the page's request is answered as soon as the checks pass, the files are counted
+   and then deleted one by one (symbolic links are removed, not followed) with the progress (bytes, files, rate, time
+   left) on the run's card and in a *Background operations* card at the top of the Finished tab; the page refreshes every
+   5 s meanwhile. The result, also a failure, stays there for an hour and in the run's notes. A remote run is deleted on
+   its site without progress numbers. Any other slow action whose answer takes more than 10 min no longer gives a timeout
+   error: the page is told it goes on in the background, and the result is written to the run's notes.

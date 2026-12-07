@@ -3629,7 +3629,7 @@ class Manager:
         if act == 'undo_trash':
             return self.undo_trash(run)
         if act == 'approve_purge':
-            return self.purge(run)
+            return self.purge(run, a.get('_started'))
         raise ValueError('unknown action %s' % act)
 
     def outstanding(self, run, D=None):
@@ -4028,9 +4028,14 @@ class Manager:
         run.note('trash undone: data back in place')
         return 'restored'
 
-    def purge(self, run):
+    def purge(self, run, started=None):
         """Delete the run's trash directory for good, after re-checking every archive file against the manifest
         (present, same size). Requires the move to the trash first.
+
+        The checks run first and refuse with ValueError. Then ``started(message)`` is called (the page's request is
+        answered there) and the deletion goes on in this thread with its progress in ``run.bg`` (files and bytes
+        counted first, then deleted one by one; a remote run is deleted on its site, without progress). The result,
+        also a failure, stays in ``run.bg`` and the run's notes.
         """
         T = run.ms.get('trash')
         if not T:
@@ -4043,17 +4048,68 @@ class Manager:
             dst = os.path.join(E['ARCHIVE'], r['path'])
             if not os.path.isfile(dst) or os.path.getsize(dst) != r['size']:
                 raise ValueError('archive copy wrong or missing: %s; not purging' % r['path'])
+        tdir = T['dir'] if run.remote else self._guard(run, T['dir'], os.path.join(E['SCRATCH'], '.trash'))
         t0 = now()
-        if run.remote:
-            tdir = self.remote_ops(run, 'purge', T['dir'], timeout=7200)['dir']
-            run.ms['purged'] = dict(t=now(), dir=tdir, seconds=round(now() - t0, 1), site=run.site)
-            run.note('purged %s:%s' % (run.site, tdir))
-            return 'purged %s:%s' % (run.site, tdir)
-        tdir = self._guard(run, T['dir'], os.path.join(E['SCRATCH'], '.trash'))
-        shutil.rmtree(tdir)
-        run.ms['purged'] = dict(t=now(), dir=tdir, seconds=round(now() - t0, 1))
-        run.note('purged %s' % tdir)
-        return 'purged %s' % tdir
+        bg = run.bg = dict(op='purge', status='running', phase='counting', t0=t0, t_del=None, t1=None, done_bytes=0,
+                           total_bytes=None, done_files=0, total_files=None, result=None, dir=tdir)
+        if started:
+            started('purge of %s started in the background; progress is on the run\'s card' % run.name)
+        try:
+            if run.remote:
+                bg['phase'] = 'deleting on %s (no progress available)' % run.site
+                bg['t_del'] = now()
+                tdir = self.remote_ops(run, 'purge', T['dir'], timeout=7200)['dir']
+                run.ms['purged'] = dict(t=now(), dir=tdir, seconds=round(now() - t0, 1), site=run.site)
+                msg = 'purged %s:%s' % (run.site, tdir)
+            else:
+                self._rmtree_progress(tdir, bg)
+                run.ms['purged'] = dict(t=now(), dir=tdir, seconds=round(now() - t0, 1))
+                msg = 'purged %s' % tdir
+            bg.update(status='done', phase='done', result=msg, t1=now())
+            run.note(msg + ' (%s in %.1f min)' % (retention.human(bg['done_bytes']), (bg['t1'] - t0) / 60))
+            return msg
+        except Exception as e:  # noqa: BLE001
+            bg.update(status='failed', phase='failed', result=str(e), t1=now())
+            run.note('purge failed after %s of %s deleted: %s' % (
+                retention.human(bg['done_bytes']), retention.human(bg['total_bytes'] or 0), e))
+            raise
+
+    def _rmtree_progress(self, tdir, bg):
+        """Delete directory ``tdir`` like shutil.rmtree, counting first and keeping ``bg`` (files, bytes, phase) up to
+        date; symbolic links are removed, never followed. Wakes the main loop every 10 s so the page sees the numbers."""
+        last = [0.0]
+
+        def wake():
+            """rebuild the page's snapshot at most every 10 s"""
+            if time.time() - last[0] > 10:
+                last[0] = time.time()
+                self.q.put(('wake',))
+        files, dirs, stack = [], [], [tdir]
+        while stack:
+            d = stack.pop()
+            dirs.append(d)
+            with os.scandir(d) as it:
+                for e in it:
+                    if e.is_dir(follow_symlinks=False):
+                        stack.append(e.path)
+                        continue
+                    try:
+                        sz = e.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        sz = 0
+                    files.append((e.path, sz))
+                    bg['total_files'] = len(files)
+                    bg['total_bytes'] = (bg['total_bytes'] or 0) + sz
+            wake()
+        bg.update(phase='deleting', total_files=len(files), t_del=now())
+        for p, sz in files:
+            os.unlink(p)
+            bg['done_files'] += 1
+            bg['done_bytes'] += sz
+            wake()
+        for d in reversed(dirs):          # children before parents
+            os.rmdir(d)
+        bg['phase'] = 'removing directories'
 
     # ------------------------------------------------------------------ state for the page
     def archive_pending(self, run, D):
@@ -4072,6 +4128,16 @@ class Manager:
             pass
         return est, max(0, est - done)
 
+    @staticmethod
+    def bg_view(run):
+        """The progress of a background operation of ``run`` (purge) for the page: a copy with the elapsed times; a
+        finished one is shown for an hour."""
+        bg = getattr(run, 'bg', None)
+        if not bg or (bg['t1'] and now() - bg['t1'] > 3600):
+            return None
+        end = bg['t1'] or now()
+        return dict(bg, elapsed=end - bg['t0'], del_elapsed=(end - bg['t_del']) if bg['t_del'] else None)
+
     def build_snapshot(self, derived):
         """The state shown by the page (``/api/state``): one dict per run plus queues, disks, budgets, plan,
         alerts and the tail of the manager log.
@@ -4086,7 +4152,7 @@ class Manager:
                 err=run.err, n_out=D['n_out'], ready=D['ready'], rs_done=D['rs_done'], archived_upto=D['archb'], sim_done=D['sim_done'],
                 sim=D['sim_info'], jobs=self.jobs_view(run, D), active=D['active'],
                 verify=self.verify_summary(run, D), archive=D['archive'], fits=D['fits'],
-                trash=run.ms.get('trash'), purged=run.ms.get('purged'), scheduled=run.ms.get('scheduled'),
+                trash=run.ms.get('trash'), purged=run.ms.get('purged'), bg=self.bg_view(run), scheduled=run.ms.get('scheduled'),
                 restarts=run.ms.get('restarts', 0), actions=run.ms.get('actions', [])[-30:],
                 budget_msg=getattr(run, 'budget_msg', None) if getattr(run, 'budget_wait', None) else None,
                 maint_msg=getattr(run, 'maint_msg', None), queue_once=run.ms.get('queue_once'), post_site=run.post_site,
@@ -4198,14 +4264,27 @@ class Manager:
             return
         run.busy = a['action']
 
+        def early(msg):
+            """answer the page's request now; the action goes on (a long purge)"""
+            box['result'], box['ok'] = msg, True
+            box['ev'].set()
+
         def work():
-            """Worker: run the action, store its result or error in ``box``, clear busy, wake the main loop."""
+            """Worker: run the action, store its result or error in ``box``, clear busy, wake the main loop. An
+            action that answered early (``_started``) keeps going; its result is in the run's notes and ``run.bg``.
+            A result nobody waits for any more (the page's request timed out) goes to the notes too."""
             try:
-                box['result'] = self.action(a)
-                box['ok'] = True
+                res = self.action(dict(a, _started=early))
+                if not box['ev'].is_set():
+                    box['result'], box['ok'] = res, True
+                elif box.get('late'):
+                    run.note('%s finished (the page had stopped waiting): %s' % (a['action'], res))
             except Exception as e:  # noqa: BLE001
-                box['result'], box['ok'] = str(e), False
-                log('action %s failed: %s' % (a, e))
+                log('action %s failed: %s' % ({k: v for k, v in a.items() if k != '_started'}, e))
+                if box['ev'].is_set():
+                    run.note('%s failed after the page had its answer: %s' % (a['action'], e))
+                else:
+                    box['result'], box['ok'] = str(e), False
             run.busy = None
             box['ev'].set()
             self.q.put(('wake',))
@@ -4384,7 +4463,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         """Queue an action for the main loop and wait (up to 600 s) for its result; 403 without the
-        ``X-Sahyadri`` header, 504 on timeout.
+        ``X-Sahyadri`` header; after 10 min it answers that the action goes on in the background.
         """
         if self.path != '/api/action':
             self._send(404, '{}')
@@ -4396,8 +4475,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         a = json.loads(self.rfile.read(n) or b'{}')
         box = dict(ev=threading.Event())
         self.server.mgr.q.put(('action', a, box))
-        if not box['ev'].wait(600):
-            self._send(504, json.dumps(dict(ok=False, result='timeout')))
+        if not box['ev'].wait(600):       # a long action goes on in its thread; its result goes to the run's notes
+            box['late'] = True
+            self._send(200, json.dumps(dict(ok=True, result='still running after 10 min; it goes on in the background '
+                                            'and its result will be in the run\'s notes (page: Notes) and the manager log')))
             return
         self._send(200, json.dumps(dict(ok=box['ok'], result=box['result'])))
 
