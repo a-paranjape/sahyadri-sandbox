@@ -359,14 +359,15 @@ def main():
 
 
 def check_parquet(R, ev, P, pl, comp):
-    """The Parquet copy (stage parquet) of every kept FITS file: made after the last fits stage, by a parquet stage
+    """The Parquet copy (stage parquet) of every kept FITS file: made after the last fits stage (by job number, see
+    ``ran_after``), by a parquet stage
     that passed its own checks (DATASUM, read-back hashes), from the FITS file as it is now (size and mtime recorded
     in the Parquet), with the FITS table's rows and columns."""
     import pyarrow.parquet as pq
     import fits_to_parquet as f2p
     c = R.check('parquet')
-    pe = sorted([e for e in ev if e.get('ev') == 'parquet_done'], key=lambda e: e.get('t', 0))
-    fe = sorted([e for e in ev if e.get('ev') == 'fits_done'], key=lambda e: e.get('t', 0))
+    pe = sorted([e for e in ev if e.get('ev') == 'parquet_done'], key=lambda e: jobnum(e['job']))
+    fe = sorted([e for e in ev if e.get('ev') == 'fits_done'], key=lambda e: jobnum(e['job']))
     if not pe:
         R.fail('parquet', 'no parquet_done event (stage parquet)')
     else:
@@ -374,7 +375,7 @@ def check_parquet(R, ev, P, pl, comp):
         if int(last.get('rc', 1)) != 0 or int(last.get('nfail', 0) or 0) != 0 or last.get('skipped'):
             R.fail('parquet', 'last parquet stage (job %s): rc %s, %s failures%s (%s)' % (
                 last['job'], last.get('rc'), last.get('nfail'), ', skipped' if last.get('skipped') else '', last.get('log')))
-        if fe and fe[-1].get('t', 0) > last.get('t', 0):
+        if fe and ran_after(fe[-1], last):
             R.fail('parquet', 'fits stage (job %s) ran after the last parquet stage (job %s)' % (fe[-1]['job'], last['job']))
         c['info']['job'] = last['job']
     pqd = os.path.join(P['halo'], 'parquet')
@@ -409,6 +410,17 @@ def check_parquet(R, ev, P, pl, comp):
     c['info']['bytes'] = nb
     if not srcs:
         R.fail('parquet', 'no FITS files to compare with')
+
+
+def ran_after(a, b):
+    """True if the job of event ``a`` came after the job of event ``b``. By PBS job number when both jobs are of the same
+    server (the number grows with every submission, whatever the clocks of the compute nodes say: they differ by
+    minutes, pride 25 Nov and 3 Dec 2026, so event times of two stages can come out in the wrong order); by event time
+    only for jobs of different servers."""
+    ja, jb = str(a.get('job', '')), str(b.get('job', ''))
+    if jobnum(ja) >= 0 and jobnum(jb) >= 0 and ja.partition('.')[2] == jb.partition('.')[2]:
+        return jobnum(ja) > jobnum(jb)
+    return a.get('t', 0) > b.get('t', 0)
 
 
 def jobnum(j):

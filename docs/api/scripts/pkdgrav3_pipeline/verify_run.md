@@ -37,7 +37,8 @@ usage: verify_run.py <run.conf> [--threads N] [--skip-pkc-check]
 - [`ids_of`](#ids_of) - Integer column `col` of a catalogue (comment lines '#'), as a numpy array; .vahc/.tens/.vpot may be binary (halo\_table\_io).
 - [`class Report`](#class-report) - Collects the checks of a verification: per check ok flag, errors and warnings (at most 200 each) and info values; written to `verify.json`.
 - [`main`](#main) - Command line: `verify_run.py <run.conf> [--threads N]`.
-- [`check_parquet`](#check_parquet) - The Parquet copy (stage parquet) of every kept FITS file: made after the last fits stage, by a parquet stage that passed its own checks (DATASUM, read-back hashes), from the FITS file as it is now (size and mtime recorded in the Parquet), with the FITS table's rows and columns.
+- [`check_parquet`](#check_parquet) - The Parquet copy (stage parquet) of every kept FITS file: made after the last fits stage (by job number, see `ran_after`), by a parquet stage that passed its own checks (DATASUM, read-back hashes), from the FITS file as it is now (size and mtime recorded in the Parquet), with the FITS table's rows and columns.
+- [`ran_after`](#ran_after) - True if the job of event `a` came after the job of event `b`. By PBS job number when both jobs are of the same server (the number grows with every submission, whatever the clocks of the compute nodes say: they differ by minutes, pride 25 Nov and 3 Dec 2026, so event times of two stages can come out in the wrong order); by event time only for jobs of different servers.
 - [`jobnum`](#jobnum) - Numeric PBS job id (`'2539127.pawna'` -&gt; 2539127; -1 if not a number).
 - [`compress`](#compress) - [1,2,3,7,8] -&gt; '1-3,7-8'
 
@@ -125,9 +126,21 @@ CLASS; writes `state/verify.json` and exits non-zero if a check failed.
 check_parquet(R, ev, P, pl, comp)
 ```
 
-The Parquet copy (stage parquet) of every kept FITS file: made after the last fits stage, by a parquet stage
+The Parquet copy (stage parquet) of every kept FITS file: made after the last fits stage (by job number, see
+`ran_after`), by a parquet stage
 that passed its own checks (DATASUM, read-back hashes), from the FITS file as it is now (size and mtime recorded
 in the Parquet), with the FITS table's rows and columns.
+
+## ran_after
+
+```python
+ran_after(a, b)
+```
+
+True if the job of event `a` came after the job of event `b`. By PBS job number when both jobs are of the same
+server (the number grows with every submission, whatever the clocks of the compute nodes say: they differ by
+minutes, pride 25 Nov and 3 Dec 2026, so event times of two stages can come out in the wrong order); by event time
+only for jobs of different servers.
 
 ## jobnum
 
