@@ -1,0 +1,85 @@
+The same three measurements for \texttt{Sahyadri\_L1000N2048} r1 ($L=1000\,h^{-1}$Mpc, $2048^3$ particles, $z=0$; pawna, 9 Dec
+2026), set against the three $L=200\,h^{-1}$Mpc realizations of Sec.~\ref{sec:r345}. Both boxes have $2048^3$ particles, so the
+L1000 particle mass is 125 times larger ($1.0\times10^{10}$ against $8.1\times10^{7}\,h^{-1}M_\odot$) and the box holds 125 times the volume:
+about $2.2\times10^{6}$ host halos above $2\times10^{12}\,h^{-1}M_\odot$ instead of $1.8\times10^{4}$ (4.1 million above $10^{12}$).
+
+\paragraph{Settings.}
+The L200 settings of Sec.~\ref{sec:r345} except the mass bins and the inner radius of vprof. The lowest edge is raised to $10^{12}\,h^{-1}M_\odot$
+(about 100 particles; the L200 edges $10^{10}$ and $10^{11}$ would hold 1 and 10), so the bins are $10^{12}$, $2\times10^{12}$,
+$10^{13}$, $5\times10^{13}$, $2\times10^{14}$, $10^{16}$ (bins 0--4, with 1.92, 1.74, 0.40, 0.066 and 0.009 million halos); the four bins
+above $2\times10^{12}$ are the physical bins 3--6 (vprof, xcorr) and 2--5 (ximult) of L200. xcorr: 30 logarithmic bins $0.2$--$50\,h^{-1}$Mpc,
+16 cores, 106 s. ximult: $2\,h^{-1}$Mpc linear bins to 100, $\phi_{r_s}$ and $\phi_{R_{\rm vir}}$, all pairs, 32 cores, 302 s ($5\times10^{10}$ pairs per
+variant). vprof: volume weighting on a $2048^3$ grid, whose cell is now $0.49\,h^{-1}$Mpc (L200: $0.098$), so the radial bins start at
+$0.2\,h^{-1}$Mpc (25 logarithmic bins to 50; L200 $0.02$, 36 bins), 9\% of the particles, at most 20\,000 halos per bin (random), $3^3$ jackknife,
+70 minutes on 32 cores, 97\,GB resident. The results are in the archive of the run (added 9 Dec 2026, same procedure as for r3--r5).
+These settings are now written to the \texttt{run.conf} of every $N\ge2048$ run by \texttt{setup\_production.py}.
+
+\paragraph{Gravitational-redshift dipole.}
+With four million halos the dipole is measured much better than at L200 (Figs.~\ref{fig:l1000_ximult_s}, \ref{fig:l1000_ximult_avg},
+Table~\ref{tab:l1000}). For the pairs with a large mass ratio it is detected beyond $s=10\,h^{-1}$Mpc: $(0.86\pm0.25)\times10^{-3}$ for $\phi_{r_s}$ in the pair 0--4
+($10^{12}$--$2\times10^{12}$ against $>2\times10^{14}$) and $(1.22\pm0.26)\times10^{-3}$ in the pair 1--4, averaged over $10<s<40\,h^{-1}$Mpc
+(inverse-variance weights of the $2\,h^{-1}$Mpc bins, jackknife errors, bins taken as independent). It does not agree with the mean-shift estimate
+$-(\langle v_g\rangle_B-\langle v_g\rangle_A)/(aH)\,{\rm d}\xi_0/{\rm d}s$ beyond the first bins: it is close to the estimate at $s=1\,h^{-1}$Mpc
+(pair 0--3: $0.23\pm0.016$ against $0.26$), but at $s=3$--$15\,h^{-1}$Mpc it is 0.4--0.56 of it ($0.066\pm0.003$ against $0.157$ at
+$s=3$; $0.0196\pm0.002$ against $0.038$ at $s=5$). In the $10$--$40\,h^{-1}$Mpc averages the ratio of measured to estimated is 0.3--0.7 for $\phi_{r_s}$ in the
+pairs with a significant signal and 0.1--0.5 for $\phi_{R_{\rm vir}}$, and the averages lie below it by 3 errors or more for six of the ten pairs with $\phi_{r_s}$ and seven with $\phi_{R_{\rm vir}}$ (last column of
+the table; $-1.0$ to $-6.2$ and $-1.1$ to $-6.7$ errors, rms $3.7$ and $4.4$); the pairs with the largest errors are the least significant. The L200 low-mass pairs
+of Sec.~\ref{sec:r345} also lay below the estimate. The cause is not known; the estimate takes the mean $v_g$ of each bin, which is the shift of the
+mean potential, and does not describe the shape of the distribution of $v_g$ in a bin or its correlation with the density, which were not examined here.
+The mean $v_g$ of the host halos in the four shared bins is $-1$ to $+7$\% different for $\phi_{r_s}$ (higher in the three lower bins) and 2--10\% higher for $\phi_{R_{\rm vir}}$ in L1000 than the mean of the three L200 runs
+($\phi_{r_s}$: $2.30$, $4.16$, $8.40$, $17.3$ against $2.16$, $4.00$, $8.12$, $17.4$\,km\,s$^{-1}$); the L200 realizations themselves differ by up to 8\% in the lowest of these.
+
+\paragraph{Cross-correlation.}
+Fig.~\ref{fig:l1000_xcorr} shows the structure function and the mean difference of $\phi_{R_{\rm vir}}$ for three auto and three cross pairs.
+L1000 lies within the spread of the three L200 runs for $r\lesssim10\,h^{-1}$Mpc and stays close to r3 and r5 beyond; averaged over $3<r<40\,h^{-1}$Mpc (median of the ratio
+to the L200 mean) the structure function is $0.97$, $0.99$, $0.98$ of L200 for the auto pairs and the mean difference $1.00$, $0.98$, $0.99$ for the cross pairs.
+The 10--15\% excess of r4 at large $r$ found in Sec.~\ref{sec:r345} is not present in L1000, which suggests it is a feature of that realization.
+
+\paragraph{Profiles.}
+Fig.~\ref{fig:l1000_vprof} shows $\langle\phi\rangle(r)$ in the four common bins. The L1000 profile has the shape of the L200 ones and lies below them at all
+radii by an almost constant amount ($r>1\,h^{-1}$Mpc, median over radii): $5.3$, $5.4$, $12$ and $16\times10^{4}\,{\rm km^2s^{-2}}$ in bins $2\times10^{12}$--$10^{13}$ to
+$>2\times10^{14}$, growing with mass. This is the sign and the mass trend of the shift of the mean potential by the periodic box computed in
+Sec.~\ref{sec:boxsize} (Fourier mode sum, Tinker et al. bias at the mean mass of the bin; predicted difference L1000 $-$ L200 at $r=10\,h^{-1}$Mpc:
+$-9.7$, $-13$, $-20$, $-34\times10^{4}$), with a size 0.4--0.6 of the prediction. The test is weak: the L1000 jackknife error is
+$2.2\times10^{5}\,{\rm km^2s^{-2}}$ in every bin, larger than the difference (the median difference is $0.24$, $0.24$, $0.53$ and $0.74$ of it), and the L200 runs scatter by $3$--$20\times10^{4}$.
+Neither zero offset nor the full prediction is excluded.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figs/l1000_vprof.pdf}
+\caption{Stacked potential $\langle\phi\rangle(r)$ (volume weighting) of the four common host mass bins ($M_{\rm vir}$ in $h^{-1}M_\odot$) at $z=0$:
+L1000 r1 (black, jackknife band) and the three L200 runs, and below each the L1000 profile minus the L200 mean (interpolated in $\log r$)
+in units of the L1000 jackknife error.}
+\label{fig:l1000_vprof}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figs/l1000_xcorr.pdf}
+\caption{Cross-correlation of $\phi_{R_{\rm vir}}$: structure function of three auto pairs (top) and mean difference of three cross pairs (bottom),
+L1000 r1 with jackknife errors and the three L200 runs, $z=0$.}
+\label{fig:l1000_xcorr}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figs/l1000_ximult_s.pdf}
+\caption{Dipole of the cross-correlation from the gravitational redshift ($\phi_{r_s}$, grav $-$ real) against $s$ for four mass-bin pairs of L1000 r1
+(bins 0--4 from $10^{12}$, listed above each panel), jackknife errors; dotted: mean-shift estimate.}
+\label{fig:l1000_ximult_s}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.85\textwidth]{figs/l1000_ximult_avg.pdf}
+\caption{Dipole averaged over $10<s<40\,h^{-1}$Mpc for $\phi_{r_s}$ (left) and $\phi_{R_{\rm vir}}$ (right), all ten pairs of the five bins of L1000 r1; bars: mean-shift estimate.}
+\label{fig:l1000_ximult_avg}
+\end{figure}
+
+\begin{table}[ht]
+\centering\small
+\input{l1000_table.tex}
+\caption{Dipole $\langle\xi_1^{\rm grav}-\xi_1^{\rm real}\rangle_{10<s<40}$ of L1000 r1 in units of $10^{-3}$, the mean-shift estimate, and the difference in
+errors, for the ten pairs of the bins 0--4 ($10^{12}$, $2\times10^{12}$, $10^{13}$, $5\times10^{13}$, $2\times10^{14}$, $10^{16}\,h^{-1}M_\odot$).}
+\label{tab:l1000}
+\end{table}
