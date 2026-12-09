@@ -58,6 +58,7 @@ Run with the pipeline's Python (numpy, scipy), e.g. /storage/shadab/pipeline_tes
 - [`steps_plan`](#steps_plan) - Number of pkdgrav3 steps per output interval and the cumulative step of each output.
 - [`rockstar_mem`](#rockstar_mem) - PBS memory for Rockstar: 1.7 x its particle array (32 B per particle) + 8 GB, rounded up to 16 GB. Measured peak 1.75-1.9 x the array at 512^3 (16-64 writers, two z~0 snapshots, pawna job 2536781; 7.1-8.5 GB in all 11 batches of L200N512, z = 12 to 0, no trend with z): particles, their overlap copies (+26% at 16 writers, +40% at 64) and an 8-byte FoF index per particle, plus the previous snapshot's halos. At 2048^3 (64 writers, 32 readers, pawna, L200N2048 r3-r5 batches of snapshots 0-34, 18-19 Nov 2026): 422-430 GB = 1.56 x the array. 128^3: 16gb, 512^3: 16gb, 1024^3: 80gb, 2048^3: 480gb (was 2.2 x: 624gb; at 480gb a 250 GB vahc job fits on the same 755 GB pawna node).
 - [`verify_resources`](#verify_resources) - Stage verify (verify\_run.py; + KEPT\_FILES.json checksums on swarm/pegasus): (cores, mem, wall, pkc\_check at once). pkc\_check is CPU-bound (decompression); measured 20 Nov 2026 on pegasus (debug node, 32 cores, Lustre, r2 2048^3 snapshots of 54-59 GB): 1 snapshot x 8 threads 1127 s, 1 x 32 threads 350 s, 4 x 8 threads 795 s for 4, 2 x 16 threads 297 s for 2 (best: 13 kept snapshots ~35 min); 1.1-1.2 GB per pkc\_check. SHA-256: 1.1 GB/s one file at a time, 4.8 GB/s with 8 threads (archive\_run.py's code), ~3.6 TB kept at 2048^3 -&gt; ~13 min. The halo checks read headers and binary ID columns: minutes. Up to 512^3 the old defaults (verify measured 490 s at 512^3).
+- [`potential_stats`](#potential_stats) - The settings of the potential statistics of a 2048^3 run (stages xcorr, ximult, vprof) as run.conf lines, or ''.
 - [`parquet_resources`](#parquet_resources) - Stage parquet (fits\_to\_parquet.py, streams in row blocks: ~1 GB per process at most). Measured on pawna, L500N512: 13.7 GB of FITS in 156 s on 8 processes (631 CPU-s; the tree file alone 155 s, one process). The halo rows grow ~8x per factor 8 in particles at fixed box; the tree file is converted by one process (gzip is sequential).
 - [`resources`](#resources) - Default PBS resources by size (edit run.conf to change). Measured: 512^3 sim 25 GB / 80 min on 64 cores for 60 steps; Rockstar see rockstar\_mem (one writer per core: 64 writers 2.9x faster than 16 at 512^3 with the output on the node's disk); .vahc PP\_NPROC x ~13 GB at grid 512 (26 GB with PP\_FAST=0).
 - [`resources_pegasus`](#resources_pegasus) - pegasus: 32-core nodes (385 GB Skylake hpc001-060; 514 GB Ice Lake / Sapphire Rapids hpc061-100, debug queue on hpc081+), no node-local staging. Simulation with 2 MPI ranks per node (16 threads each), as pkdgrav3's pegasus tests; 3 nodes from 1024^3. Wall times: 96 h (project queue), at most 4 h in the debug queue.
@@ -167,6 +168,23 @@ snapshots of 54-59 GB): 1 snapshot x 8 threads 1127 s, 1 x 32 threads 350 s, 4 x
 2 x 16 threads 297 s for 2 (best: 13 kept snapshots ~35 min); 1.1-1.2 GB per pkc\_check. SHA-256: 1.1 GB/s one
 file at a time, 4.8 GB/s with 8 threads (archive\_run.py's code), ~3.6 TB kept at 2048^3 -&gt; ~13 min. The halo checks
 read headers and binary ID columns: minutes. Up to 512^3 the old defaults (verify measured 490 s at 512^3).
+
+## potential_stats
+
+```python
+potential_stats(N, L, om, last)
+```
+
+The settings of the potential statistics of a 2048^3 run (stages xcorr, ximult, vprof) as run.conf lines, or ''.
+
+The settings used for L200 N2048 r3-r5 and L1000 N2048 r1 (6-9 Dec 2026): z = 0 only, the mass bins below, xcorr in
+log bins, ximult in 2 Mpc/h linear bins up to 100 Mpc/h with phi\_rs and phi\_Rvir, vprof volume weighted on a 2048^3
+grid (the default 2 N grid wants 275 GB and ran r3 out of memory), 9 % of the particles. The mass bins are the
+physical edges MASS\_EDGES; the lowest edge is raised to about NMIN\_POT particles (1 significant figure) where
+the particle mass is larger than at L200 (L1000: 1e12), and the edges within 1.5 x of it are dropped. The inner
+radius of vprof follows the grid cell (L / 2048): 0.02 Mpc/h up to 0.1 Mpc/h cells, else 0.4 cell (L1000: 0.2),
+in the same log spacing (0.217 per bin). `last`: the number of the last output (xcorr and ximult need a number).
+The stages are not in the automatic chain: submit\_pipeline.sh &lt;run.conf&gt; --stages xcorr,ximult / vprof.
 
 ## parquet_resources
 

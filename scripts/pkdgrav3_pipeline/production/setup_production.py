@@ -180,6 +180,50 @@ def verify_resources(N, site, queue):
     return 32, '16gb', wall, 2
 
 
+MASS_EDGES = [1e10, 1e11, 5e11, 2e12, 1e13, 5e13, 2e14, 1e16]    # Msun/h, Mvir: bins of xcorr, vprof (ximult from the second edge)
+NMIN_POT = 100                                                   # particles in a halo of the lowest bin
+
+
+def potential_stats(N, L, om, last):
+    """The settings of the potential statistics of a 2048^3 run (stages xcorr, ximult, vprof) as run.conf lines, or ''.
+
+    The settings used for L200 N2048 r3-r5 and L1000 N2048 r1 (6-9 Dec 2026): z = 0 only, the mass bins below, xcorr in
+    log bins, ximult in 2 Mpc/h linear bins up to 100 Mpc/h with phi_rs and phi_Rvir, vprof volume weighted on a 2048^3
+    grid (the default 2 N grid wants 275 GB and ran r3 out of memory), 9 % of the particles. The mass bins are the
+    physical edges MASS_EDGES; the lowest edge is raised to about NMIN_POT particles (1 significant figure) where
+    the particle mass is larger than at L200 (L1000: 1e12), and the edges within 1.5 x of it are dropped. The inner
+    radius of vprof follows the grid cell (L / 2048): 0.02 Mpc/h up to 0.1 Mpc/h cells, else 0.4 cell (L1000: 0.2),
+    in the same log spacing (0.217 per bin). ``last``: the number of the last output (xcorr and ximult need a number).
+    The stages are not in the automatic chain: submit_pipeline.sh <run.conf> --stages xcorr,ximult / vprof.
+    """
+    if N < 2048:
+        return ''
+    mp = 2.775e11 * om * (L / N) ** 3                      # particle mass, Msun/h
+    lo = float('%.1g' % (NMIN_POT * mp))
+    edges = MASS_EDGES if lo <= MASS_EDGES[0] else [lo] + [e for e in MASS_EDGES if e > 1.5 * lo]
+    xm = edges[1:] if edges[0] == MASS_EDGES[0] else edges
+    cell = L / 2048.0
+    rmin = 0.02 if cell <= 0.1 else float('%.1g' % (0.4 * cell))
+    nr = int(round(math.log(50.0 / rmin) / 0.2169))
+    mb = lambda e: ','.join(('%g' % x).replace('e+', 'e') for x in e)       # noqa: E731
+    return """
+# potential statistics at z = 0 (stages xcorr, ximult, vprof; setup_production.potential_stats): particle mass %.3g Msun/h, mass bins from
+# %s Msun/h (about %d particles); run after verify with submit_pipeline.sh <run.conf> --stages xcorr,ximult / --stages vprof, then add to the archive
+XC_SNAPS=%d
+XC_ARGS="--mbins %s"
+XC_NCPU=16; XC_MEM=64gb; XC_WALL=24:00:00
+XM_SNAPS=%d
+XM_ARGS="--mbins %s --sbins lin:0,100,2 --phi phi_rs,phi_Rvir --pairs all"
+XM_NCPU=32; XM_MEM=192gb; XM_WALL=24:00:00
+VPROF_SNAPS=last
+VPROF_MBINS=%s
+VPROF_RBINS=%g,50,%d
+VPROF_SUB=1,3,5         # 9 %% of the particles for the gridding (all particles of a 2048^3 run do not fit in memory)
+VPROF_ARGS="--vgrid 2048"      # 2048^3 grid points (34 GB); the default 2 N grid is 275 GB
+VPROF_NCPU=32; VPROF_MEM=120gb; VPROF_WALL=24:00:00
+""" % (mp, mb(edges[:1]), round(edges[0] / mp), last, mb(edges), last, mb(xm), mb(edges), rmin, nr)
+
+
 def parquet_resources(N):
     """Stage parquet (fits_to_parquet.py, streams in row blocks: ~1 GB per process at most). Measured on pawna, L500N512:
     13.7 GB of FITS in 156 s on 8 processes (631 CPU-s; the tree file alone 155 s, one process). The halo rows grow
@@ -838,14 +882,14 @@ FITS_DELETE_ASCII=0     # keep 0 with the manager: verify reads the .vahc/.tens/
 # Parquet copy of the FITS tables and trees (stage parquet after fits: <halo dir>/parquet/, same names; archived and
 # verified like the FITS). 0: no Parquet (stage skipped, nothing archived; the directory can then be deleted)
 PARQUET=1
-''' % dict(name=name, now=now, sandbox=SANDBOX, pkd=a.pkd_io_root, codes=a.codes, root=a.root, sdir=sdir, hdir=hdir,
+%(potstats)s''' % dict(name=name, now=now, sandbox=SANDBOX, pkd=a.pkd_io_root, codes=a.codes, root=a.root, sdir=sdir, hdir=hdir,
            archive=a.archive, keepz=a.keep_full_z, keeppct=a.keep_pct,
            stem=stem, r=r, N=N, L='%g' % L, nout=len(a_out), sub=SUBSAMPLES,
            sim_n=R['SIM'][0], sim_m=R['SIM'][1], sim_w=R['SIM'][2], rs_n=R['RS'][0], rs_m=R['RS'][1], rs_w=R['RS'][2], rs_nodes=(R['RS'][3] if len(R['RS']) > 3 else 1),
            ct_n=R['CT'][0], ct_m=R['CT'][1], ct_w=R['CT'][2], pp_n=R['PP'][0], pp_m=R['PP'][1], pp_w=R['PP'][2],
            site_block=site_block(a, R), rs_local=1 if a.site == 'pawna' else 0, margin=margin, chk_int=a.check_interval, chk_bpp=48 if a.no_int_pos else 36, rs_batch=a.rs_batch, fi_n=R['FITS'][0], fi_m=R['FITS'][1], fi_w=R['FITS'][2], vf_n=verify_resources(N, a.site, a.queue)[0], vf_m=verify_resources(N, a.site, a.queue)[1], vf_w=verify_resources(N, a.site, a.queue)[2], vf_p=verify_resources(N, a.site, a.queue)[3], pq_n=parquet_resources(N)[0], pq_m=parquet_resources(N)[1],
            pq_w=parquet_resources(N)[2], fr=force_res, rsb=R['RS_BLOCKS'],
-           rsw=R['RS_WRITERS'], ppn=R['PP_NPROC'], ppgrid=min(N, 1024), ctdiv='5' if N >= 1024 else '')
+           rsw=R['RS_WRITERS'], ppn=R['PP_NPROC'], ppgrid=min(N, 1024), ctdiv='5' if N >= 1024 else '', potstats=potential_stats(N, L, om, len(a_out) - 1))
         write(os.path.join(sdir, 'run.conf'), conf, a.force)
         sub = '''#!/bin/bash
 # Submit %(name)s (written by setup_production.py %(now)s). Check run.conf, p.par and

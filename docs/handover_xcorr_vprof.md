@@ -121,3 +121,24 @@ xcorr: statistics `[pair, phi column, shell]`. vprof: `stack_mean[b, i]` etc. (d
 - No xcorr/ximult/vprof yet on the 2048^3 runs (main Gadget suite or pkdgrav3 L200N2048). For 2048^3 use
   `--subsample-a` (ximult) / `--target` (xcorr) and check memory; vprof volume weighting is limited to 512^3
   particles (slab version not implemented). Ask before large jobs; pawna nodes are shared with the production runs.
+
+## Default settings for 2048^3 production runs (9 Dec 2026)
+
+`setup_production.py` writes the settings of xcorr, ximult and vprof into the `run.conf` of every run with N >= 2048
+(`potential_stats`), the ones used for L200 N2048 r3-r5 and L1000 N2048 r1:
+
+- snapshot: the last output (z = 0); xcorr and ximult get its number (`XM_SNAPS` cannot be `last`), vprof `last`.
+- mass bins (Mvir, Msun/h): edges 1e10, 1e11, 5e11, 2e12, 1e13, 5e13, 2e14, 1e16 for xcorr and vprof, from 1e11 for
+  ximult. Where the particle mass is larger than at L200 (8.1e7 Msun/h) the lowest edge is raised to about 100 particles
+  (1 significant figure) and edges within 1.5 x of it are dropped: L1000 (1.0e10 Msun/h) gets 1e12, 2e12, 1e13, 5e13,
+  2e14, 1e16, the bins above 2e12 being the same physical bins as at L200.
+- xcorr: log bins 0.2-50 Mpc/h (tool default). ximult: `--sbins lin:0,100,2 --phi phi_rs,phi_Rvir --pairs all`.
+- vprof: volume weighting, `--vgrid 2048` (the default 2 N grid is 275 GB and ran r3 out of memory), 9 % of the particles
+  (`VPROF_SUB=1,3,5`), 36 log radial bins from 0.02 Mpc/h for cells (L / 2048) up to 0.1 Mpc/h; larger cells start at
+  0.4 cell (L1000: 0.2 Mpc/h, 25 bins).
+- resources: xcorr 16 cores 64 GB, ximult 32 cores 192 GB (3-4 min at L200), vprof 32 cores 120 GB (about 1 h, 91-97 GB resident).
+
+The stages are not in the automatic chain. After verify: `submit_pipeline.sh <run.conf> --stages xcorr,ximult` and
+`--stages vprof`. A run that is archived already (the manager refuses post-processing then) gets the results added to
+its locked archive with the procedure of 6 Dec 2026 (copy with SHA-256, O_DIRECT read-back, manifest and SHA256SUMS,
+0444/0555); the scripts are `archive_add_r45.py` and `archive_add_r3_vprof.py` in `/user/shadab/archive_add_r45/` on pawna.
