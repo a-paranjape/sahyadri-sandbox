@@ -11,7 +11,7 @@ and the same edges from $10^{11}$ (ximult; bins 0--5).
 \emph{xcorr}: \texttt{halo\_potential\_xcorr.py}, 30 logarithmic bins $0.2$--$50\,h^{-1}$Mpc, all 28 mass-bin pairs, five potential
 columns (here $\phi_{R_{\rm vir}}$), $3^3$ jackknife regions, 16 cores, 1 minute each.
 \emph{ximult}: the settings of Sec.~\ref{sec:ximult2048} (\texttt{--sbins lin:0,100,2}, \texttt{--phi phi\_rs,phi\_Rvir},
-line of sight $z$, 32 cores, 4 minutes each).
+lines of sight $x$, $y$ and $z$ (\texttt{--los x,y,z}; the dipole and its jackknife error are those of the mean of the three; they were first run with $z$ only, and these files are in the archive as \texttt{out\_100\_ximult\_los-xyz.npz}, added 10 Dec 2026), 32 cores, 11 minutes each).
 \emph{vprof}: \texttt{halo\_potential\_profile.py}, volume weighting, 36 logarithmic radial bins $0.02$--$50\,h^{-1}$Mpc, at most
 20\,000 halos per mass bin (random, seed 0), 9\% of the particles (\texttt{--pkc-subsamples 1,3,5}), $3^3$ jackknife, 32 cores,
 57--63 minutes and 91--97\,GB resident per run. The potential is put on a $2048^3$ grid (\texttt{--vgrid 2048}, cell
@@ -41,10 +41,10 @@ bins of each pair.
 \paragraph{Gravitational-redshift dipole.}
 Fig.~\ref{fig:r345_ximult} and Table~\ref{tab:r345} give the dipole averaged over $10<s<40\,h^{-1}$Mpc. All 24 values (four pairs, two columns, three runs)
 are consistent with zero. The heavy pairs (2--4, 3--4) are also consistent with the mean-shift estimate
-$-(\langle v_g\rangle_B-\langle v_g\rangle_A)/(aH)\,{\rm d}\xi_0/{\rm d}s$ (estimate $0.5$--$0.75\times10^{-3}$, errors $0.6$--$1.4\times10^{-3}$).
-The low-mass pairs (0--3, 1--3) have estimates of $0.12$--$0.18\times10^{-3}$ and measured means of $-0.01$ to $0.01\times10^{-3}$ with
-errors of the mean of about $0.03\times10^{-3}$ (from the scatter of the three runs; $0.06$--$0.13$ per run), so they lie below the estimate, by about
-$4$--$5$ of these errors for the $0$--$3$ pair; the estimate is not reproduced at large $s$ for these pairs. The three runs scatter by $0.37$ of the
+$-(\langle v_g\rangle_B-\langle v_g\rangle_A)/(aH)\,{\rm d}\xi_0/{\rm d}s$ (estimate $0.5$--$0.72\times10^{-3}$, errors $0.4$--$0.96\times10^{-3}$).
+The low-mass pairs (0--3, 1--3) have estimates of $0.11$--$0.17\times10^{-3}$ and measured means of $-0.03$ to $0.02\times10^{-3}$ with
+errors of the mean of $0.02$ and $0.05\times10^{-3}$ (the per-run jackknife error, $0.04$ and $0.08$, over $\sqrt3$), so they lie below the estimate, by about
+$6$ of these errors for the $0$--$3$ pair and $3$ for $1$--$3$; the estimate is not reproduced at large $s$ for these pairs. The three runs scatter by $0.37$ of the
 jackknife error (median over the eight pair--column combinations). The mean $v_g$ of the host halos for $\phi_{r_s}$ is
 $1.16$, $1.44$, $2.11$, $3.88$, $8.02$, $16.7$\,km\,s$^{-1}$ (r3), $1.28$, $1.62$, $2.26$, $4.18$, $8.37$, $17.2$ (r4) and
 $1.15$, $1.45$, $2.10$, $3.95$, $7.96$, $18.4$ (r5) for bins 0--5; r4 is again the highest in each of the first five.

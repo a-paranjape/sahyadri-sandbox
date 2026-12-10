@@ -9,7 +9,7 @@ usage: make_r345_figures.py [--d data/r345] [--figs figs] [--table r345_table.te
     r<n>_vprof.npz        out_100_vprof_volume.npz  halo_potential_profile.py, volume weighting, --vgrid 2048,
                           --pkc-subsamples 1,3,5 (9 % of the particles), 36 log bins 0.02-50 Mpc/h, 7 mass bins from 1e10
     r<n>_xcorr_log.npz    out_100_xcorr_log.npz     halo_potential_xcorr.py, log bins 0.2-50 Mpc/h (30), same mass bins
-    r<n>_ximult.npz       out_100_ximult.npz        halo_xi_multipoles.py, lin:0,100,2, 6 mass bins from 1e11, phi_rs, phi_Rvir
+    r<n>_ximult_los-xyz.npz  out_100_ximult_los-xyz.npz  halo_xi_multipoles.py --los x,y,z (dipole = mean of the three; r<n>_ximult.npz: z only), lin:0,100,2, 6 mass bins from 1e11, phi_rs, phi_Rvir
   figs/r345_vprof.pdf   <phi>(r) of four mass bins, three runs (jackknife bands), and each run minus the three-run mean
   figs/r345_xcorr.pdf   sqrt structure function (auto pairs) and mean difference (cross pairs) of phi_Rvir, same layout
   figs/r345_ximult.pdf  10-40 Mpc/h dipole of the three runs for phi_rs and phi_Rvir
@@ -182,8 +182,9 @@ def main():
     ap.add_argument('--d', default=os.path.join(HERE, 'data/r345'))
     ap.add_argument('--figs', default=os.path.join(HERE, 'figs'))
     ap.add_argument('--table', default=os.path.join(HERE, 'r345_table.tex'))
+    ap.add_argument('--ximult', default='ximult_los-xyz', help='file kind of the ximult data: ximult (z only) or ximult_los-xyz (mean of x, y, z)')
     a = ap.parse_args()
-    V, X, M = ld(a.d, 'vprof'), ld(a.d, 'xcorr_log'), ld(a.d, 'ximult')
+    V, X, M = ld(a.d, 'vprof'), ld(a.d, 'xcorr_log'), ld(a.d, a.ximult)
     print('runs: vprof', list(V), 'xcorr', list(X), 'ximult', list(M))
     if len(V) >= 2:
         fig_vprof(V, os.path.join(a.figs, 'r345_vprof.pdf'))

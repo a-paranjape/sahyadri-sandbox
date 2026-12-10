@@ -8,7 +8,7 @@ usage: make_l1000_figures.py [--d data/l1000] [--d200 data/r345] [--figs figs] [
     r1_vprof.npz        out_100_vprof_volume.npz  halo_potential_profile.py, volume weighting, --vgrid 2048 (cell 0.49 Mpc/h),
                         --pkc-subsamples 1,3,5, 25 log bins 0.2-50 Mpc/h, jackknife 3^3
     r1_xcorr_log.npz    out_100_xcorr_log.npz     halo_potential_xcorr.py, log bins 0.2-50 Mpc/h (30), 3^3 jackknife
-    r1_ximult.npz       out_100_ximult.npz        halo_xi_multipoles.py, lin:0,100,2, phi_rs, phi_Rvir
+    r1_ximult_los-xyz.npz out_100_ximult_los-xyz.npz halo_xi_multipoles.py --los x,y,z (mean of the three; r1_ximult.npz is z only), lin:0,100,2, phi_rs, phi_Rvir
   Mass bins (Msun/h, Mvir) of L1000: 1e12, 2e12, 1e13, 5e13, 2e14, 1e16 (bins 0-4); the bins above 2e12 are the physical
   bins of L200 (bins 3-6 of vprof/xcorr, 2-5 of ximult there): L1000 bin k = L200 bin k + 2 (vprof, xcorr), k + 1 (ximult).
   figs/l1000_vprof.pdf   <phi>(r) of the four common mass bins: L1000 (jackknife band) and the three L200 runs, and
@@ -195,10 +195,11 @@ def main():
     ap.add_argument('--d200', default=os.path.join(HERE, 'data/r345'))
     ap.add_argument('--figs', default=os.path.join(HERE, 'figs'))
     ap.add_argument('--table', default=os.path.join(HERE, 'l1000_table.tex'))
+    ap.add_argument('--ximult', default='ximult_los-xyz', help='ximult file kind: ximult (z only) or ximult_los-xyz (mean of x, y, z)')
     a = ap.parse_args()
-    X, M, V = (ld(os.path.join(a.d, 'r1_%s.npz' % n)) for n in ('xcorr_log', 'ximult', 'vprof'))
+    X, M, V = (ld(os.path.join(a.d, 'r1_%s.npz' % n)) for n in ('xcorr_log', a.ximult, 'vprof'))
     X2 = [ld(os.path.join(a.d200, '%s_xcorr_log.npz' % r)) for r, _ in L200]
-    M2 = [ld(os.path.join(a.d200, '%s_ximult.npz' % r)) for r, _ in L200]
+    M2 = [ld(os.path.join(a.d200, '%s_%s.npz' % (r, a.ximult))) for r, _ in L200]
     V2 = [ld(os.path.join(a.d200, '%s_vprof.npz' % r)) for r, _ in L200]
     print('n_halos L1000', X['n_halos'].tolist())
     sf = fig_xcorr(X, X2, os.path.join(a.figs, 'l1000_xcorr.pdf'))

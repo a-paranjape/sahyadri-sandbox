@@ -4,7 +4,7 @@ L1000 particle mass is 125 times larger ($1.0\times10^{10}$ against $8.1\times10
 about $2.2\times10^{6}$ host halos above $2\times10^{12}\,h^{-1}M_\odot$ instead of $1.8\times10^{4}$ (4.1 million above $10^{12}$).
 
 \paragraph{Settings.}
-The L200 settings of Sec.~\ref{sec:r345} except the mass bins and the inner radius of vprof. The lowest edge is raised to $10^{12}\,h^{-1}M_\odot$
+The L200 settings of Sec.~\ref{sec:r345} (ximult with the three lines of sight $x$, $y$, $z$, 707 s here; the first run with $z$ only is kept in the archive too) except the mass bins and the inner radius of vprof. The lowest edge is raised to $10^{12}\,h^{-1}M_\odot$
 (about 100 particles; the L200 edges $10^{10}$ and $10^{11}$ would hold 1 and 10), so the bins are $10^{12}$, $2\times10^{12}$,
 $10^{13}$, $5\times10^{13}$, $2\times10^{14}$, $10^{16}$ (bins 0--4, with 1.92, 1.74, 0.40, 0.066 and 0.009 million halos); the four bins
 above $2\times10^{12}$ are the physical bins 3--6 (vprof, xcorr) and 2--5 (ximult) of L200. xcorr: 30 logarithmic bins $0.2$--$50\,h^{-1}$Mpc,
@@ -16,14 +16,16 @@ These settings are now written to the \texttt{run.conf} of every $N\ge2048$ run 
 
 \paragraph{Gravitational-redshift dipole.}
 With four million halos the dipole is measured much better than at L200 (Figs.~\ref{fig:l1000_ximult_s}, \ref{fig:l1000_ximult_avg},
-Table~\ref{tab:l1000}). For the pairs with a large mass ratio it is detected beyond $s=10\,h^{-1}$Mpc: $(0.86\pm0.25)\times10^{-3}$ for $\phi_{r_s}$ in the pair 0--4
-($10^{12}$--$2\times10^{12}$ against $>2\times10^{14}$) and $(1.22\pm0.26)\times10^{-3}$ in the pair 1--4, averaged over $10<s<40\,h^{-1}$Mpc
-(inverse-variance weights of the $2\,h^{-1}$Mpc bins, jackknife errors, bins taken as independent). It does not agree with the mean-shift estimate
+Table~\ref{tab:l1000}). For the pairs with a large mass ratio it is detected beyond $s=10\,h^{-1}$Mpc: $(0.97\pm0.17)\times10^{-3}$ for $\phi_{r_s}$ in the pair 0--4
+($10^{12}$--$2\times10^{12}$ against $>2\times10^{14}$) and $(1.12\pm0.19)\times10^{-3}$ in the pair 1--4, averaged over $10<s<40\,h^{-1}$Mpc
+and the three lines of sight (inverse-variance weights of the $2\,h^{-1}$Mpc bins, jackknife errors, bins taken as independent).
+For the pair 0--4 the lines of sight $x$, $y$, $z$ give $1.06$, $1.01$ and $0.86$ (each $\pm0.25$), so they agree within about one error, and the mean has
+an error of $0.17$, about $1/\sqrt3$ of one. It does not agree with the mean-shift estimate
 $-(\langle v_g\rangle_B-\langle v_g\rangle_A)/(aH)\,{\rm d}\xi_0/{\rm d}s$ beyond the first bins: it is close to the estimate at $s=1\,h^{-1}$Mpc
-(pair 0--3: $0.23\pm0.016$ against $0.26$), but at $s=3$--$15\,h^{-1}$Mpc it is 0.4--0.56 of it ($0.066\pm0.003$ against $0.157$ at
-$s=3$; $0.0196\pm0.002$ against $0.038$ at $s=5$). In the $10$--$40\,h^{-1}$Mpc averages the ratio of measured to estimated is 0.3--0.7 for $\phi_{r_s}$ in the
-pairs with a significant signal and 0.1--0.5 for $\phi_{R_{\rm vir}}$, and the averages lie below it by 3 errors or more for six of the ten pairs with $\phi_{r_s}$ and seven with $\phi_{R_{\rm vir}}$ (last column of
-the table; $-1.0$ to $-6.2$ and $-1.1$ to $-6.7$ errors, rms $3.7$ and $4.4$); the pairs with the largest errors are the least significant. The L200 low-mass pairs
+(pair 0--3: $0.235\pm0.009$ against $0.259$), but at $s=3$--$15\,h^{-1}$Mpc it is 0.39--0.69 of it ($0.061\pm0.002$ against $0.157$ at
+$s=3$; $0.0203\pm0.0011$ against $0.038$ at $s=5$). In the $10$--$40\,h^{-1}$Mpc averages the ratio of measured to estimated is 0.4--0.8 for $\phi_{r_s}$ in the
+pairs with a significant signal and 0.1--0.5 for $\phi_{R_{\rm vir}}$, and the averages lie below it by 3 errors or more for eight of the ten pairs with $\phi_{r_s}$ and eight with $\phi_{R_{\rm vir}}$ (last column of
+the table; $-1.1$ to $-9.0$ and $-0.9$ to $-10.4$ errors, rms $5.5$ and $6.5$); the pairs with the largest errors are the least significant. The L200 low-mass pairs
 of Sec.~\ref{sec:r345} also lay below the estimate. The cause is not known; the estimate takes the mean $v_g$ of each bin, which is the shift of the
 mean potential, and does not describe the shape of the distribution of $v_g$ in a bin or its correlation with the density, which were not examined here.
 The mean $v_g$ of the host halos in the four shared bins is $-1$ to $+7$\% different for $\phi_{r_s}$ (higher in the three lower bins) and 2--10\% higher for $\phi_{R_{\rm vir}}$ in L1000 than the mean of the three L200 runs
