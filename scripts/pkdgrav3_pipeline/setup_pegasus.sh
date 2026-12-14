@@ -12,7 +12,7 @@ CODES=${1:?usage: setup_pegasus.sh <CODES dir> <PKD_IO_ROOT>}
 PKD_IO_ROOT=${2:?usage: setup_pegasus.sh <CODES dir> <PKD_IO_ROOT>}
 set +u; source "$PKD_IO_ROOT/pkdgrav3/tools/pegasus/env_pegasus.sh"; set -u
 unset PYTHONHOME                    # set by env_pegasus.sh for pkdgrav3's embedded Python; would break the venv
-export PIP_CACHE_DIR=${PIP_CACHE_DIR:-/data/project/hpc2502016/shadab/cache/pip}
+export PIP_CACHE_DIR=${PIP_CACHE_DIR:-/data/project/hpc2502016/${USER##*.}/cache/pip}
 # HDF5 from the conda env, found at run time through the rpath (Rockstar jobs do not load the env)
 export HDF5_INC=$CONDA_PREFIX/include HDF5_LIB="$CONDA_PREFIX/lib -Wl,-rpath,$CONDA_PREFIX/lib"
 export ZSTD_INC=$CONDA_PREFIX/include ZSTD_LIB="$CONDA_PREFIX/lib -Wl,-rpath,$CONDA_PREFIX/lib"   # shared libzstd only

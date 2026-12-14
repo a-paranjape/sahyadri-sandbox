@@ -19,7 +19,7 @@
 # CPU build to better than two CPU runs with different thread counts (positions rms 0.010 kpc/h, P(k) < 2e-7).
 # amgr charges a GPU like one more core (a GPU node-hour = 33 units).
 set -eu
-PKD_IO_ROOT=${PKD_IO_ROOT:-/mnt/home/project/calam.shadab/sahyadri_pipeline/pkdgrav3_io}
+PKD_IO_ROOT=${PKD_IO_ROOT:-$HOME/sahyadri_pipeline/pkdgrav3_io}
 CONDA_BASE=${CONDA_BASE:-$HOME/miniconda3}
 NJ=${NJ:-8}
 ARCH=${ARCH:-skylake-avx512}          # the GPU nodes' CPUs (Xeon Gold 6142)

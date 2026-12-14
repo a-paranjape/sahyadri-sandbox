@@ -260,13 +260,13 @@ def resources(N):
                 PP=(96, '370gb', '72:00:00'), FITS=(16, '160gb', '24:00:00'), RS_BLOCKS=32, RS_WRITERS=64, PP_NPROC=3)
 
 
-PEG_HOME = '/mnt/home/project/calam.shadab/sahyadri_pipeline'
+PEG_HOME = '{home}/sahyadri_pipeline'     # the account's home on pegasus (calam.shadab: /mnt/home/project/calam.shadab)
 # per site: defaults of --root, --archive, --codes, --pkd-io-root, --queue (installs: install_production.sh). A run of another site than pawna is archived
 # on pawna (REMOTE_ARCHIVE=1): the manager on pawna pulls its kept files from the site's data node.
 SITES = dict(
     pawna=dict(root='/user/{user}/sahyadri_scratch', archive='/storage/{user}/sahyadri_sims',
                codes='/user/{user}/sahyadri_prod/codes', pkd='/user/{user}/sahyadri_prod/pkdgrav3_io', queue='workq'),
-    pegasus=dict(root='/data/project/hpc2502016/shadab/sahyadri_scratch', archive='/storage/shadab/sahyadri_sims',
+    pegasus=dict(root='/data/project/hpc2502016/{short}/sahyadri_scratch', archive='/storage/shadab/sahyadri_sims',
                  codes=PEG_HOME + '/codes', pkd=PEG_HOME + '/pkdgrav3_io', queue='project'),
     # swarm (TIFR): install_production.sh swarm; Lustre /user1 for everything (no staging: ~1.1 GB/s per node)
     swarm=dict(root='/user1/{user}/sahyadri_scratch', archive='/storage/shadab/sahyadri_sims',
@@ -568,7 +568,7 @@ def main():
     user = os.environ.get('USER', 'shadab')
     for k, sk in (('root', 'root'), ('archive', 'archive'), ('codes', 'codes'), ('pkd_io_root', 'pkd'), ('queue', 'queue')):
         if getattr(a, k) is None:
-            setattr(a, k, S[sk].format(user=user))
+            setattr(a, k, S[sk].format(user=user, short=user.split('.')[-1], home=os.path.expanduser('~')))
     if a.site != 'pawna' and a.schedule is not None:
         sys.exit('--schedule registers with the manager on pawna; for a %s run register it there: '
                  'manager.py add %s:<run.conf> (printed below)' % (a.site, a.site))

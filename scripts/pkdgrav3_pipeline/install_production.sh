@@ -12,7 +12,8 @@
 #                                       arguments of a script started that way)
 #        install_production.sh pride   [/user1/$USER/sahyadri_pride]      (TIFR; shares swarm's Lustre /user1 and
 #                                       Miniforge; pkdgrav3 for Haswell (AVX2): swarm's Ice Lake build does not run)
-# Rerunning updates the clones and rebuilds. Nothing outside <root> is changed (pegasus: caches on /data).
+# Rerunning updates the clones and rebuilds. Nothing outside <root> is changed (pegasus: caches on /data, and a Miniforge
+# in ~/miniconda3 when the account has no conda).
 set -eu
 SITE=${1:?usage: install_production.sh pawna|pegasus|swarm|pride [root]}
 case $SITE in
@@ -62,7 +63,15 @@ elif [ "$SITE" = swarm ] || [ "$SITE" = pride ]; then
     bash "$R/pkdgrav3/tools/pegasus/setup_pegasus.sh" "$R"
   ENVSH=$ROOT/sahyadri-sandbox/scripts/pkdgrav3_pipeline/$SITE/env_$SITE.sh
 else
-  CACHE=${CACHE:-/data/project/hpc2502016/shadab/cache}
+  # pegasus: caches on the project's /data in a directory named after the account (calam.shadab -> shadab, cdhar.swarajit -> swarajit)
+  CACHE=${CACHE:-/data/project/hpc2502016/${USER##*.}/cache}
+  # conda: ~/miniconda3 (pkdgrav3's env_pegasus.sh looks there at run time); an account without it gets Miniforge there
+  export CONDA_BASE=${CONDA_BASE:-$HOME/miniconda3}
+  if [ ! -x "$CONDA_BASE/bin/conda" ]; then
+    mkdir -p "$CACHE"
+    curl -sSL -o "$CACHE/Miniforge3.sh" https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
+    bash "$CACHE/Miniforge3.sh" -b -p "$CONDA_BASE"
+  fi
   mkdir -p "$CACHE/conda_pkgs" "$CACHE/pip"
   [ -e "$R/conda_pkgs" ] || ln -s "$CACHE/conda_pkgs" "$R/conda_pkgs"
   bash -l "$R/pkdgrav3/tools/pegasus/setup_pegasus.sh" "$R"
