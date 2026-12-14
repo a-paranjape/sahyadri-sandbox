@@ -298,6 +298,16 @@ the account's scratch over ssh and writes `ARCHIVE` on pawna as shadab. Queue st
 windows are per site name: add `swarajit-swarm` / `swarajit-pride` lines where they should apply. The cluster's
 per-user limits (swarm: 310 running cores) count per account.
 
+### A second account on pegasus (`swarajit-pegasus`, set up 15 Dec 2026)
+
+`kind` `pegasus` with login `cdhar.swarajit@pegasus.iucaa.in` and data node `cdhar.swarajit@data.iucaa.in` (both reached from
+pawna with the manager's ssh key), install `~/sahyadri_pipeline` of that account (`install_production.sh pegasus` run as the
+account: repository, pkdgrav3, Rockstar, consistent-trees, venv, Miniforge in `~/miniconda3` when there is no conda),
+scratch `/data/project/hpc2502016/swarajit/sahyadri_scratch`. `setup_production.py --site pegasus` run on pegasus as that
+account takes these paths (home and `<name>` of the account). The site has no `budget` entry (the user's `amgr` needs a login
+of that account) and its queues in `queues.txt` are `closed`: open one only when the budget and the share of the project
+budget are agreed; the user's monthly budget is the account's own, the project budget (`hpc2502016`) is shared.
+
 ## What it does
 
 | When | Action |
