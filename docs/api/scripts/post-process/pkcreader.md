@@ -12,6 +12,7 @@ Sahyadri's readers.py.
 
     from pkcreader import PkcSnapshot
     s = PkcSnapshot("snapshots/snap.00100")            # all <prefix>.s*.pkc files of one snapshot
+    s = PkcSnapshot("snap.100", partial=True)           # only some subsamples present (e.g. the published 1 %)
     s.redshift, s.scale, s.Lbox, s.npart, s.mpart, s.Om, s.Olam, s.hubble, s.percents
     d = s.read(subsamples=[1, 3])                       # dict: pos (n,3) Mpc/h in [0, L), vel (n,3) km/s, ids
     d = s.read(fields=("pos", "pot"))                   # pot (n,): peculiar potential in (km/s)^2, if stored
@@ -134,11 +135,13 @@ All files of one compressed snapshot (every subsample, every writer).
 ### PkcSnapshot.__init__
 
 ```python
-__init__(self, prefix, threads=None)
+__init__(self, prefix, threads=None, partial=False)
 ```
 
 Open every subsample file `<prefix>.s*.pkc` of a snapshot; `threads` decode blocks in parallel.
-Raises FileNotFoundError if there is none.
+Raises FileNotFoundError if there is none. Unless `partial` is True, ValueError if the files found do
+not hold all particles of the snapshot; use `partial=True` for a set that was published in part
+(e.g. only the 1 % subsample), then `npart` stays the full count and `count()` the particles present.
 
 ### PkcSnapshot._select
 

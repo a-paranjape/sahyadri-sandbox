@@ -6,6 +6,7 @@ Sahyadri's readers.py.
 
     from pkcreader import PkcSnapshot
     s = PkcSnapshot("snapshots/snap.00100")            # all <prefix>.s*.pkc files of one snapshot
+    s = PkcSnapshot("snap.100", partial=True)           # only some subsamples present (e.g. the published 1 %)
     s.redshift, s.scale, s.Lbox, s.npart, s.mpart, s.Om, s.Olam, s.hubble, s.percents
     d = s.read(subsamples=[1, 3])                       # dict: pos (n,3) Mpc/h in [0, L), vel (n,3) km/s, ids
     d = s.read(fields=("pos", "pot"))                   # pot (n,): peculiar potential in (km/s)^2, if stored
@@ -205,9 +206,11 @@ def read_snapshot(prefix, percents=None, units="mpc"):
 class PkcSnapshot:
     """All files of one compressed snapshot (every subsample, every writer)."""
 
-    def __init__(self, prefix, threads=None):
+    def __init__(self, prefix, threads=None, partial=False):
         """Open every subsample file ``<prefix>.s*.pkc`` of a snapshot; ``threads`` decode blocks in parallel.
-        Raises FileNotFoundError if there is none.
+        Raises FileNotFoundError if there is none. Unless ``partial`` is True, ValueError if the files found do
+        not hold all particles of the snapshot; use ``partial=True`` for a set that was published in part
+        (e.g. only the 1 % subsample), then ``npart`` stays the full count and ``count()`` the particles present.
         """
         self.prefix = prefix
         paths = sorted(glob.glob(glob.escape(prefix) + ".s*.pkc"))
@@ -237,7 +240,7 @@ class PkcSnapshot:
         self.cosmology.update(self.info.get("cosmology", {}))
         self.pot_step = h["pot_step"]  # (km/s)^2, max error is half of it
         got = sum(f.header["n_particles"] for f in self.files)
-        if got != self.npart:
+        if got != self.npart and not partial:
             raise ValueError(f"{prefix}: files hold {got} particles, header says {self.npart} (missing files?)")
 
     def _select(self, subsamples):

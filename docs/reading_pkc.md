@@ -37,6 +37,9 @@ for pos, vel, ids in s.iter_blocks():         # streaming, <= 65536 particles at
     ...
 ```
 
+- A set with only some subsamples (e.g. the published 1 % files) needs `PkcSnapshot(prefix, partial=True)`;
+  without it the reader stops with "files hold N particles, header says M". Then `s.count()` is the number of
+  particles present and `s.npart` stays the full count.
 - Velocities are **peculiar velocities in km/s** (not Gadget's v/sqrt(a)).
 - A particle belongs to the same subsample in every snapshot, so subsamples can be followed between snapshots by ID.
 - Particles come out in file order; `read_block("pos")` and `read_block("ids")` line up.

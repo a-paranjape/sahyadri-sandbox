@@ -210,7 +210,8 @@ usage: install_production.sh pawna   [/user/$USER/sahyadri_prod]
                                       arguments of a script started that way)
        install_production.sh pride   [/user1/$USER/sahyadri_pride]      (TIFR; shares swarm's Lustre /user1 and
                                       Miniforge; pkdgrav3 for Haswell (AVX2): swarm's Ice Lake build does not run)
-Rerunning updates the clones and rebuilds. Nothing outside <root> is changed (pegasus: caches on /data).
+Rerunning updates the clones and rebuilds. Nothing outside <root> is changed (pegasus: caches on /data, and a Miniforge
+in ~/miniconda3 when the account has no conda).
 ```
 
 ## `scripts/pkdgrav3_pipeline/job_archive.pbs`

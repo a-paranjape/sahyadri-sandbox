@@ -93,6 +93,7 @@ Generated from the docstrings of the Python modules and the header comments of t
 |---|---|
 | [`make_boxsize_figures.py`](reports/gadget_pkdgrav3_potential/make_boxsize_figures.md) | Finite-box effect on the halo potential statistics: the three matched-seed 512^3 production boxes (L = 200, 500, 1000 Mpc/h, iSeed 12345678), top three mass bins x z = 0, 0.2, 0.5, compared with a linear-theory estimate of the shift caused by the periodic box. Derivations: boxsize.tex. |
 | [`make_figures.py`](reports/gadget_pkdgrav3_potential/make_figures.md) | Figures of the report other than the stacked potentials (those: stack\_potential.ipynb). |
+| [`make_l1000_figures.py`](reports/gadget_pkdgrav3_potential/make_l1000_figures.md) | Sahyadri\_L1000N2048 r1 (L = 1000 Mpc/h, 2048^3 particles, z = 0) against the three L = 200 Mpc/h realizations r3, r4, r5 (data/r345, make\_r345\_figures.py): stacked potential profile (vprof), halo-halo potential cross-correlation (xcorr) and the dipole of the correlation function from the gravitational redshift (ximult). |
 | [`make_r345_figures.py`](reports/gadget_pkdgrav3_potential/make_r345_figures.md) | Realization-to-realization comparison of the halo potential statistics of three Sahyadri\_L200N2048 boxes (r3, r4, r5: same cosmology and box, L = 200 Mpc/h, 2048^3 particles, different random seeds), z = 0: stacked potential profile (vprof), halo-halo potential cross-correlation (xcorr), and dipole of the correlation function from the gravitational redshift (ximult). |
 | [`make_rs_multinode_figure.py`](reports/gadget_pkdgrav3_potential/make_rs_multinode_figure.md) | Rockstar over several nodes (job\_rockstar.pbs, RS\_NODES) against one node: halo catalogues of the 128^3 pegasus test run (Sahyadri\_L100N128/default128/r1, 101 outputs) from three Rockstar runs with the same 64 writers, pegasus debug queue 17 Nov 2026: 1n (1 node x 64 writers, job 37896), 1nb (the same again, job 37897), 2n (2 nodes x 32, job 37895). |
 | [`make_vpot_figures.py`](reports/gadget_pkdgrav3_potential/make_vpot_figures.md) | Figures of the per-halo pipeline potential (.vpot columns of out\_&lt;snap&gt;\_vahc.fits.gz), from vpot\_match.csv of scripts/gadget\_pkdgrav3\_compare/compare\_vpot.py. |
@@ -127,4 +128,10 @@ Generated from the docstrings of the Python modules and the header comments of t
 |---|---|
 | [`compare_quantization.py`](scripts/rockstar/pkc_validation/compare_quantization.md) | Effect of the .pkc quantisation on Rockstar halos (pawna validation, 50 Mpc/h box): raw HDF5 input against .pkc, with two .pkc runs as the noise floor. Prints a table of count, match and property differences per mass bin and redshift (`D` sets the data directory). |
 | [`compare_routes.py`](scripts/rockstar/pkc_validation/compare_routes.md) | Rockstar catalogues of the input routes (pkc, pkc2, gad, h5g) at z = 0 compared with the Gadget route: counts per mass bin and, for Mvir &gt;= 1e11 Msun/h, match fraction and mass and Vmax differences. |
+
+## `scripts/web_release/`
+
+| Module | Summary |
+|---|---|
+| [`publish_to_sahyadri.py`](scripts/web_release/publish_to_sahyadri.md) | Prepare and send Sahyadri data (parquet halo catalogs, 1 % .pkc subsample) from the pawna archive to the Sahyadri web server. Standard library only. Run on pawna. |
 
