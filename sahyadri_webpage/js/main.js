@@ -19,6 +19,7 @@
 /*    { id: "data",           href: "data.html",           label: "Data Products" },*/
     { id: "download",       href: "downloads.html",      label: "Downloads" },
     { id: "science",        href: "science.html",        label: "Science" },
+    { id: "covariance",     href: "covariance.html",     label: "Covariance" },
     { id: "learn",          href: "learn.html",          label: "Learning Hub" },
     { id: "visualizations", href: "visualizations.html", label: "Visualizations" },
     { id: "contact",   href: "contact.html",   label: "Contact" },

@@ -147,9 +147,12 @@
         <div class="field">
           <label class="flabel">Product family</label>
           <div class="seg" id="famSeg" role="group" aria-label="Product family">
-            <button data-fam="halos" aria-pressed="true">Halo catalogs</button>
-            <button data-fam="particles" aria-pressed="false">Particle subsamples</button>
+            <button data-fam="halos" aria-pressed="true">Halos &middot; FITS</button>
+            <button data-fam="halos_pq" aria-pressed="false">Halos &middot; Parquet</button>
+            <button data-fam="particles" aria-pressed="false">Particles &middot; HDF5</button>
+            <button data-fam="particles_pkc" aria-pressed="false">Particles &middot; pkc</button>
           </div>
+          <p class="hint" id="famHint" style="margin:8px 0 0"></p>
         </div>
 
         <div class="field">
@@ -160,6 +163,13 @@
             <button type="button" data-cosmo-none>Clear</button>
           </div>
           <div class="cosmo-list" id="cosmoList"></div>
+        </div>
+
+        <div class="field">
+          <label class="flabel">Realisations</label>
+          <input type="text" id="realInput" value="1" placeholder="e.g. 1  or  3-10  or  1,3,8"
+                 aria-label="Realisation numbers">
+          <div class="resolved" id="realResolved"></div>
         </div>
 
         <div class="field" id="contentField">
@@ -215,16 +225,21 @@
 <div class="tree">
 <span class="cm"># base</span>
 http://sahyadri.tifr.res.in/data/sahyadri_sims/
-├─ <span class="br">halos/</span>sahyadri/<span class="ph">&lt;sim_cosmo&gt;</span>/r1/compressed/
-│    ├─ out_<span class="ph">&lt;snap&gt;</span>_basic.fits.gz      <span class="cm"># snap = 0..100, no zero-padding</span>
-│    ├─ out_<span class="ph">&lt;snap&gt;</span>_extended.fits.gz
-│    ├─ out_<span class="ph">&lt;snap&gt;</span>_vahc.fits.gz
-│    └─ out_<span class="ph">&lt;snap&gt;</span>_tens.fits.gz
-└─ <span class="br">sims/</span>sahyadri/<span class="ph">&lt;sim_cosmo&gt;</span>/r1/compressed/
-     └─ subsample<span class="ph">&lt;x&gt;</span>/                       <span class="cm"># x in 1,3,5,9,10,12,15,20,25 (sum=100)</span>
-          ├─ comp_snapshot_<span class="ph">&lt;NNN&gt;</span>_subsample<span class="ph">&lt;x&gt;</span>_ids.h5        <span class="cm"># NNN = 3-digit, zero-padded</span>
-          ├─ comp_snapshot_<span class="ph">&lt;NNN&gt;</span>_subsample<span class="ph">&lt;x&gt;</span>_positions.h5
-          └─ comp_snapshot_<span class="ph">&lt;NNN&gt;</span>_subsample<span class="ph">&lt;x&gt;</span>_velocities.h5
+├─ <span class="br">halos/</span>sahyadri/<span class="ph">&lt;sim_cosmo&gt;</span>/r<span class="ph">&lt;N&gt;</span>/
+│    ├─ compressed/                                     <span class="cm"># FITS, Gadget r1 runs</span>
+│    │    ├─ out_<span class="ph">&lt;snap&gt;</span>_basic.fits.gz      <span class="cm"># snap = 0..100, no zero-padding</span>
+│    │    ├─ out_<span class="ph">&lt;snap&gt;</span>_extended.fits.gz
+│    │    ├─ out_<span class="ph">&lt;snap&gt;</span>_vahc.fits.gz
+│    │    └─ out_<span class="ph">&lt;snap&gt;</span>_tens.fits.gz
+│    └─ parquet/                                        <span class="cm"># Parquet, same columns as the FITS files</span>
+│         └─ out_<span class="ph">&lt;snap&gt;</span>_{basic,extended,vahc,tens}.parquet
+└─ <span class="br">sims/</span>sahyadri/<span class="ph">&lt;sim_cosmo&gt;</span>/r<span class="ph">&lt;N&gt;</span>/
+     ├─ compressed/subsample<span class="ph">&lt;x&gt;</span>/                      <span class="cm"># Gadget r1 runs; x in 1,3,5,9,10,12,15,20,25 (sum=100)</span>
+     │    ├─ comp_snapshot_<span class="ph">&lt;NNN&gt;</span>_subsample<span class="ph">&lt;x&gt;</span>_ids.h5        <span class="cm"># NNN = 3-digit, zero-padded</span>
+     │    ├─ comp_snapshot_<span class="ph">&lt;NNN&gt;</span>_subsample<span class="ph">&lt;x&gt;</span>_positions.h5
+     │    └─ comp_snapshot_<span class="ph">&lt;NNN&gt;</span>_subsample<span class="ph">&lt;x&gt;</span>_velocities.h5
+     └─ pkc/                                            <span class="cm"># pkdgrav3 runs (covariance set), 1% subsample</span>
+          └─ snap.<span class="ph">&lt;NNN&gt;</span>.s01.0.pkc                 <span class="cm"># NNN = snapshot number 000..100, same as the halo catalogs</span>
     </div>
 
     <h3 class="grp-h">Available cosmologies <span class="badge">sim_cosmo</span></h3>
@@ -386,6 +401,20 @@ http://sahyadri.tifr.res.in/data/sahyadri_sims/
         <p class="pending">Column-level documentation for this file is not yet available in the README. The file is downloadable above; field definitions will be added here.</p>
       </details>
 
+    <h3 class="grp-h">Halo catalogs &mdash; Parquet <span class="badge">pandas &middot; pyarrow</span></h3>
+    <p class="section-sub">The same four tables and columns as the FITS files, in Apache Parquet (columnar, compressed,
+       readable one column at a time, no astropy needed). Row order and <code>id</code>/<code>haloID</code> are those of
+       the FITS files. Files: <code>out_&lt;snap&gt;_{basic,extended,vahc,tens}.parquet</code>. Typical size per snapshot at
+       z&nbsp;=&nbsp;0 for a 2048&sup3; run: basic 0.45&nbsp;GB, extended 1.2&nbsp;GB, vahc 1.1&nbsp;GB, tens 1.1&nbsp;GB.
+       The <code>tens</code> table is only provided for the covariance realisations.</p>
+
+    <h3 class="grp-h">Particle subsample &mdash; pkc <span class="badge">pkdgrav3 &middot; 1%</span></h3>
+    <p class="section-sub">The 1&nbsp;% subsample of the pkdgrav3 (covariance) runs, one file per snapshot,
+       <code>snap.&lt;NNN&gt;.s01.0.pkc</code> (about 0.6&ndash;0.9&nbsp;GB each, 86 million particles = 1&nbsp;% of 2048&sup3;). Each file holds positions (Mpc/h, comoving), <em>peculiar</em> velocities (km/s, not
+       Gadget&rsquo;s v/&radic;a), particle IDs (the lattice index) and, at z &le; 0.5 (snapshots 64&ndash;100), the
+       peculiar potential in (km/s)&sup2;. The same particles form the 1&nbsp;% subsample in every snapshot, so they can be
+       followed between snapshots by ID. Read with <a href="resources/pkcreader.py">pkcreader.py</a> (below).</p>
+
     <h3 class="grp-h">Particle subsamples <span class="badge">HDF5 &middot; compressed</span></h3>
     
       <details class="fcard">
@@ -431,6 +460,26 @@ t = load_halo_catalog(<span class="st">"out_100_basic.fits.gz"</span>)
 mvir = t[<span class="st">"Mvir"</span>]                      <span class="cmt"># columns by name</span>
 </pre>
 
+    <h3 class="grp-h">Halo catalogs &mdash; Parquet</h3>
+<pre class="code"><span class="cmt"># pip install pandas pyarrow</span>
+<span class="kw">import</span> pandas <span class="kw">as</span> pd
+cols = [<span class="st">"id"</span>, <span class="st">"Mvir"</span>, <span class="st">"x"</span>, <span class="st">"y"</span>, <span class="st">"z"</span>]
+df = pd.read_parquet(<span class="st">"out_100_basic.parquet"</span>, columns=cols)   <span class="cmt"># reads only these columns</span>
+<span class="kw">print</span>(len(df), df.columns.tolist())
+</pre>
+
+    <h3 class="grp-h">Particle subsample &mdash; pkc (pkdgrav3 runs)</h3>
+<pre class="code"><span class="cmt"># pip install numpy zstandard   and download pkcreader.py (one file) from this site:</span>
+<span class="cmt"># curl -O https://sahyadri.tifr.res.in/resources/pkcreader.py</span>
+<span class="kw">from</span> pkcreader <span class="kw">import</span> PkcSnapshot
+
+<span class="cmt"># files are named snap.&lt;NNN&gt;.s01.0.pkc; give the prefix (path + "snap.&lt;NNN&gt;")</span>
+s = PkcSnapshot(<span class="st">"sims/sahyadri/default2048/r3/pkc/snap.100"</span>, partial=<span class="kw">True</span>)   <span class="cmt"># only the 1% subsample is public</span>
+<span class="kw">print</span>(s.redshift, s.Lbox, s.count())          <span class="cmt"># z, box (Mpc/h), particles in the files present</span>
+d = s.read(subsamples=[<span class="st">1</span>])                  <span class="cmt"># dict: pos (n,3) Mpc/h, vel (n,3) km/s peculiar, ids (n,)</span>
+d = s.read(fields=(<span class="st">"pos"</span>, <span class="st">"pot"</span>))      <span class="cmt"># pot: peculiar potential (km/s)^2, snapshots 64-100</span>
+</pre>
+
     <h3 class="grp-h">Particle subsamples &mdash; compressed HDF5</h3>
 <pre class="code"><span class="cmt"># git clone https://github.com/a-paranjape/sahyadri-sandbox.git</span>
 <span class="cmt"># then make its readers importable (add the repo to PYTHONPATH)</span>
@@ -473,6 +522,7 @@ data = load_particles(<span class="st">"sims/sahyadri/default2048/"</span>, snap
 
 <div id="site-footer"></div>
 <script src="js/main.js"></script>
+<script src="resources/catalog.js"></script>
 <script>
 const DATA = {"base": "http://sahyadri.tifr.res.in/data/sahyadri_sims/", "cosmologies": [["default2048", "Fiducial: Ωₘ=0.3138, nₛ=0.9649, h=0.6736, Aₛ=2.09×10⁻⁹, w=0, Ωₖ=0"], ["var_As_m2048", "Aₛ → 0.90 × fiducial"], ["var_As_p2048", "Aₛ → 1.10 × fiducial"], ["var_Om_m2048", "Ωₘ → 0.95 × fiducial"], ["var_Om_p2048", "Ωₘ → 1.05 × fiducial"], ["var_h_m2048", "h → 0.95 × fiducial"], ["var_h_p2048", "h → 1.05 × fiducial"], ["var_ns_m2048", "nₛ → 0.95 × fiducial"], ["var_ns_p2048", "nₛ → 1.05 × fiducial"], ["var_w_m2048", "w → −0.5"], ["var_w_p2048", "w → +0.5"]], "snaps": [{"snap": 0, "a": 0.076923, "z": 12.000013000012999}, {"snap": 1, "a": 0.086154, "z": 10.607122130139054}, {"snap": 2, "a": 0.095385, "z": 9.483828694239136}, {"snap": 3, "a": 0.104615, "z": 8.55885867227453}, {"snap": 4, "a": 0.113846, "z": 7.78379565377791}, {"snap": 5, "a": 0.123077, "z": 7.124994921878173}, {"snap": 6, "a": 0.132308, "z": 6.558121957855912}, {"snap": 7, "a": 0.141538, "z": 6.065240430131838}, {"snap": 8, "a": 0.150769, "z": 5.632663213260021}, {"snap": 9, "a": 0.16, "z": 5.25}, {"snap": 10, "a": 0.169231, "z": 4.909082851250657}, {"snap": 11, "a": 0.178462, "z": 4.603433784222972}, {"snap": 12, "a": 0.187692, "z": 4.3278775866845685}, {"snap": 13, "a": 0.196923, "z": 4.078126983643354}, {"snap": 14, "a": 0.206154, "z": 3.8507426486995158}, {"snap": 15, "a": 0.215385, "z": 3.6428488520556215}, {"snap": 16, "a": 0.224615, "z": 3.4520624179150987}, {"snap": 17, "a": 0.233846, "z": 3.2763186028411857}, {"snap": 18, "a": 0.243077, "z": 3.1139227487586236}, {"snap": 19, "a": 0.252308, "z": 2.963409800719756}, {"snap": 20, "a": 0.261538, "z": 2.8235361591814576}, {"snap": 21, "a": 0.270769, "z": 2.6931849657826414}, {"snap": 22, "a": 0.28, "z": 2.571428571428571}, {"snap": 23, "a": 0.289231, "z": 2.457444049911662}, {"snap": 24, "a": 0.298462, "z": 2.3505102827160576}, {"snap": 25, "a": 0.307692, "z": 2.2500032500032496}, {"snap": 26, "a": 0.316923, "z": 2.155340571684605}, {"snap": 27, "a": 0.326154, "z": 2.066036289605524}, {"snap": 28, "a": 0.335385, "z": 1.9816479568257375}, {"snap": 29, "a": 0.344615, "z": 1.9017889528894565}, {"snap": 30, "a": 0.353846, "z": 1.826088185255733}, {"snap": 31, "a": 0.363077, "z": 1.754236704610868}, {"snap": 32, "a": 0.372308, "z": 1.6859481934312455}, {"snap": 33, "a": 0.381538, "z": 1.6209709124648137}, {"snap": 34, "a": 0.390769, "z": 1.5590566293641515}, {"snap": 35, "a": 0.4, "z": 1.5}, {"snap": 36, "a": 0.409231, "z": 1.4436076445821553}, {"snap": 37, "a": 0.418462, "z": 1.3897032466508308}, {"snap": 38, "a": 0.427692, "z": 1.338131178511639}, {"snap": 39, "a": 0.436923, "z": 1.2887327973121123}, {"snap": 40, "a": 0.446154, "z": 1.241378537455677}, {"snap": 41, "a": 0.455385, "z": 1.1959440912634367}, {"snap": 42, "a": 0.464615, "z": 1.1523196625162768}, {"snap": 43, "a": 0.473846, "z": 1.110390295581265}, {"snap": 44, "a": 0.483077, "z": 1.0700633646395916}, {"snap": 45, "a": 0.492308, "z": 1.0312487304695432}, {"snap": 46, "a": 0.501538, "z": 0.9938668655216552}, {"snap": 47, "a": 0.510769, "z": 0.9578322098639502}, {"snap": 48, "a": 0.52, "z": 0.9230769230769229}, {"snap": 49, "a": 0.529231, "z": 0.8895340597961949}, {"snap": 50, "a": 0.538462, "z": 0.8571412653074868}, {"snap": 51, "a": 0.547692, "z": 0.8258437223841137}, {"snap": 52, "a": 0.556923, "z": 0.7955803585055745}, {"snap": 53, "a": 0.566154, "z": 0.7663038678522096}, {"snap": 54, "a": 0.575385, "z": 0.7379667526960207}, {"snap": 55, "a": 0.584615, "z": 0.7105274411364744}, {"snap": 56, "a": 0.593846, "z": 0.6839382600876323}, {"snap": 57, "a": 0.603077, "z": 0.658163053805733}, {"snap": 58, "a": 0.612308, "z": 0.6331650084597948}, {"snap": 59, "a": 0.621538, "z": 0.6089120858258061}, {"snap": 60, "a": 0.630769, "z": 0.5853664336706463}, {"snap": 61, "a": 0.64, "z": 0.5625}, {"snap": 62, "a": 0.649231, "z": 0.5402838126953273}, {"snap": 63, "a": 0.658462, "z": 0.5186905242823427}, {"snap": 64, "a": 0.667692, "z": 0.4976965427173008}, {"snap": 65, "a": 0.676923, "z": 0.477272895144647}, {"snap": 66, "a": 0.686154, "z": 0.4573987763679872}, {"snap": 67, "a": 0.695385, "z": 0.4380523019622222}, {"snap": 68, "a": 0.704615, "z": 0.4192147484796662}, {"snap": 69, "a": 0.713846, "z": 0.400862370875511}, {"snap": 70, "a": 0.723077, "z": 0.3829785762788749}, {"snap": 71, "a": 0.732308, "z": 0.36554564472872086}, {"snap": 72, "a": 0.741538, "z": 0.34854855718789857}, {"snap": 73, "a": 0.750769, "z": 0.3319676225310315}, {"snap": 74, "a": 0.76, "z": 0.3157894736842106}, {"snap": 75, "a": 0.769231, "z": 0.299999610000117}, {"snap": 76, "a": 0.778462, "z": 0.2845842186259573}, {"snap": 77, "a": 0.787692, "z": 0.2695317459108384}, {"snap": 78, "a": 0.796923, "z": 0.2548263759484919}, {"snap": 79, "a": 0.806154, "z": 0.24045777853859174}, {"snap": 80, "a": 0.815385, "z": 0.2264145158422095}, {"snap": 81, "a": 0.824615, "z": 0.21268713278317763}, {"snap": 82, "a": 0.833846, "z": 0.1992622138860174}, {"snap": 83, "a": 0.843077, "z": 0.18613127863765722}, {"snap": 84, "a": 0.852308, "z": 0.173284774987446}, {"snap": 85, "a": 0.861538, "z": 0.1607149075258434}, {"snap": 86, "a": 0.870769, "z": 0.14841019834192526}, {"snap": 87, "a": 0.88, "z": 0.13636363636363646}, {"snap": 88, "a": 0.889231, "z": 0.12456718220574858}, {"snap": 89, "a": 0.898462, "z": 0.11301312687681841}, {"snap": 90, "a": 0.907692, "z": 0.10169528871026734}, {"snap": 91, "a": 0.916923, "z": 0.09060411833927162}, {"snap": 92, "a": 0.926154, "z": 0.07973403991128891}, {"snap": 93, "a": 0.935385, "z": 0.06907850778021873}, {"snap": 94, "a": 0.944615, "z": 0.0586323528633359}, {"snap": 95, "a": 0.953846, "z": 0.04838726586891395}, {"snap": 96, "a": 0.963077, "z": 0.038338575212574}, {"snap": 97, "a": 0.972308, "z": 0.028480687189655907}, {"snap": 98, "a": 0.981538, "z": 0.018809256493380833}, {"snap": 99, "a": 0.990769, "z": 0.009317005275699897}, {"snap": 100, "a": 1.0, "z": 0.0}], "cols": {"basic": [["id", "i8", "Unique halo identifier"], ["pid", "i8", "Parent halo ID (-1 if no parent, i.e., distinct halo)"], ["Mvir", "f4", "Virial mass in M☉/h"], ["Rvir", "f4", "Virial radius in kpc/h"], ["rs", "f4", "Scale radius in kpc/h (NFW profile fitting)"], ["vrms", "f4", "Velocity dispersion in km/s"], ["x", "f4", "Halo center x-coordinate in Mpc/h"], ["y", "f4", "Halo center y-coordinate in Mpc/h"], ["z", "f4", "Halo center z-coordinate in Mpc/h"], ["vx", "f4", "Halo velocity x-component in km/s"], ["vy", "f4", "Halo velocity y-component in km/s"], ["vz", "f4", "Halo velocity z-component in km/s"], ["Mvir_all", "f4", "Total mass including unbound particles in M☉/h"], ["M200b", "f4", "Mass within radius where density = 200 × background density in M☉/h"], ["M200c", "f4", "Mass within radius where density = 200 × critical density in M☉/h"], ["M500c", "f4", "Mass within radius where density = 500 × critical density in M☉/h"], ["M2500c", "f4", "Mass within radius where density = 2500 × critical density in M☉/h"], ["T/|U|", "f4", "Ratio of kinetic to potential energy"], ["Mpeak", "f4", "Maximum mass ever achieved by this halo in M☉/h"], ["Vpeak", "f4", "Maximum circular velocity ever achieved in km/s"], ["b1", "f4", ""]], "extended": [["scale", "f4", "Scale factor a = 1/(1+z) at this snapshot"], ["desc_scale", "f4", "Scale factor of descendant snapshot"], ["desc_id", "f4", "ID of descendant halo"], ["num_prog", "f4", "Number of progenitor halos"], ["upid", "i8", "ID of parent halo (if subhalo)"], ["desc_pid", "f4", "Parent ID of descendant"], ["phantom", "f4", "Phantom flag (interpolated halo)"], ["sam_Mvir", "f4", "Virial mass from semi-analytic model"], ["mmp?", "f4", "Most massive progenitor flag"], ["scale_of_last_MM", "f4", "Scale factor of last major merger"], ["vmax", "f4", "Maximum circular velocity in km/s"], ["Jx", "f4", "Angular momentum x-component"], ["Jy", "f4", "Angular momentum y-component"], ["Jz", "f4", "Angular momentum z-component"], ["Spin", "f4", "Peebles spin parameter"], ["Breadth_first_ID", "f4", "ID in breadth-first tree traversal"], ["Depth_first_ID", "f4", "ID in depth-first tree traversal"], ["Tree_root_ID", "f4", "Root ID of merger tree"], ["Orig_halo_ID", "f4", "Original halo ID from simulation"], ["Snap_idx", "f4", "Snapshot index"], ["Next_coprogenitor_depthfirst_ID", "f4", "Next co-progenitor in depth-first order"], ["Last_progenitor_depthfirst_ID", "f4", "Last progenitor in depth-first order"], ["Last_mainleaf_depthfirst_ID", "f4", "Last main leaf in depth-first order"], ["Tidal_Force", "f4", "Tidal force strength"], ["Tidal_ID", "f4", "ID of most significant tidal perturber"], ["Rs_Klypin", "f4", "Scale radius using Klypin vmax method in kpc/h"], ["Xoff", "f4", "Center offset from bulk position"], ["Voff", "f4", "Velocity offset from bulk velocity"], ["Spin_Bullock", "f4", "Bullock spin parameter"], ["b_to_a", "f4", "Intermediate to major axis ratio"], ["c_to_a", "f4", "Minor to major axis ratio"], ["A[x]", "f4", "Major axis direction x-component"], ["A[y]", "f4", "Major axis direction y-component"], ["A[z]", "f4", "Major axis direction z-component"], ["M_pe_Behroozi", "f4", "Pseudo-evolution mass (Behroozi method)"], ["M_pe_Diemer", "f4", "Pseudo-evolution mass (Diemer method)"], ["Halfmass_Radius", "f4", "Radius containing half the halo mass"], ["Macc", "f4", "Mass at accretion time"], ["Vacc", "f4", "Vmax at accretion time"], ["Halfmass_Scale", "f4", "Scale factor when half current mass was assembled"], ["Acc_Rate_Inst", "f4", "Instantaneous accretion rate"], ["Acc_Rate_100Myr", "f4", "Accretion rate over 100 Myr"], ["Acc_Rate_1*Tdyn", "f4", "Accretion rate over 1 dynamical time"], ["Acc_Rate_2*Tdyn", "f4", "Accretion rate over 2 dynamical times"], ["Acc_Rate_Mpeak", "f4", "Accretion rate when mass was at peak"], ["Acc_Log_Vmax_Inst", "f4", "Instantaneous log(Vmax) accretion rate"], ["Acc_Log_Vmax_1*Tdyn", "f4", "Log(Vmax) accretion rate over 1 Tdyn"], ["Mpeak_Scale", "f4", "Scale factor when mass peaked"], ["Acc_Scale", "f4", "Scale factor at accretion"], ["First_Acc_Scale", "f4", "Scale factor of first accretion"], ["First_Acc_Mvir", "f4", "Virial mass at first accretion"], ["First_Acc_Vmax", "f4", "Vmax at first accretion"], ["Vmax@Mpeak", "f4", "Vmax when mass was at its peak"], ["Tidal_Force_Tdyn", "f4", "Tidal force over dynamical time"], ["Log_", "f4", ""], ["Time_to_future_merger", "f4", "Time until next major merger"], ["Future_merger_MMP_ID", "f4", "ID of future merger partner"], ["Spin_at_Mpeak_Scale", "f4", "Spin parameter when mass peaked"]], "vahc": [["haloID", "i8", "Halo identifier matching other catalogs"], ["lam1_R2R200b", "f4", "1st eigenvalue of tidal tensor at 2×R200b"], ["lam2_R2R200b", "f4", "2nd eigenvalue of tidal tensor at 2×R200b"], ["lam3_R2R200b", "f4", "3rd eigenvalue of tidal tensor at 2×R200b"], ["lam1_R4R200b", "f4", "1st eigenvalue of tidal tensor at 4×R200b"], ["lam2_R4R200b", "f4", "2nd eigenvalue of tidal tensor at 4×R200b"], ["lam3_R4R200b", "f4", "3rd eigenvalue of tidal tensor at 4×R200b"], ["lam1_R6R200b", "f4", "1st eigenvalue of tidal tensor at 6×R200b"], ["lam2_R6R200b", "f4", "2nd eigenvalue of tidal tensor at 6×R200b"], ["lam3_R6R200b", "f4", "3rd eigenvalue of tidal tensor at 6×R200b"], ["lam1_R8R200b", "f4", "1st eigenvalue of tidal tensor at 8×R200b"], ["lam2_R8R200b", "f4", "2nd eigenvalue of tidal tensor at 8×R200b"], ["lam3_R8R200b", "f4", "3rd eigenvalue of tidal tensor at 8×R200b"], ["lam1_R2Mpch", "f4", "1st eigenvalue of tidal tensor at 2 Mpc/h"], ["lam2_R2Mpch", "f4", "2nd eigenvalue of tidal tensor at 2 Mpc/h"], ["lam3_R2Mpch", "f4", "3rd eigenvalue of tidal tensor at 2 Mpc/h"], ["lam1_R3Mpch", "f4", "1st eigenvalue of tidal tensor at 3 Mpc/h"], ["lam2_R3Mpch", "f4", "2nd eigenvalue of tidal tensor at 3 Mpc/h"], ["lam3_R3Mpch", "f4", "3rd eigenvalue of tidal tensor at 3 Mpc/h"], ["lam1_R5Mpch", "f4", "1st eigenvalue of tidal tensor at 5 Mpc/h"], ["lam2_R5Mpch", "f4", "2nd eigenvalue of tidal tensor at 5 Mpc/h"], ["lam3_R5Mpch", "f4", "3rd eigenvalue of tidal tensor at 5 Mpc/h"], ["lamH1_R3Mpch", "f4", ""], ["lamH2_R3Mpch", "f4", ""], ["lamH3_R3Mpch", "f4", ""], ["lamH1_R5Mpch", "f4", ""], ["lamH2_R5Mpch", "f4", ""], ["lamH3_R5Mpch", "f4", ""]], "tens": []}};
 const BASE = DATA.base;
@@ -485,8 +535,23 @@ const PART_CONTENT = [["ids","IDs"],["positions","Positions"],["velocities","Vel
 const SUBSAMPLES = [1, 3, 5, 9, 10, 12, 15, 20, 25];
 const PUBLIC_SUB = [1];
 
+const PREVIEW = new URLSearchParams(location.search).has("preview");   // ?preview=1 shows unreleased products
+const PQ_TYPES = [["basic","Basic"],["extended","Extended"],["vahc","VAHC"],["tens","Tensor"]];
+const FAMS = {
+  halos:         {kind:"halo",     label:"Halos \u00b7 FITS"},
+  halos_pq:      {kind:"halo",     label:"Halos \u00b7 Parquet"},
+  particles:     {kind:"particle", label:"Particles \u00b7 HDF5"},
+  particles_pkc: {kind:"particle", label:"Particles \u00b7 pkc"}
+};
+const FAM_HINT = {
+  halos:"Gadget r1 runs, gzip FITS (astropy).",
+  halos_pq:"Parquet (pandas / pyarrow); the covariance realisations and the r1 runs.",
+  particles:"Gadget r1 runs, Sahyadri compressed HDF5 (needs the Sahyadri reader).",
+  particles_pkc:"1 % subsample as .pkc files (pkdgrav3 runs); read with pkcreader.py (below)."
+};
 const state = {
   fam:"halos",
+  reals:[1],
   cosmos:new Set(["default2048"]),
   content:new Set(["basic"]),
   subs:new Set([1]),
@@ -516,9 +581,13 @@ const contentLabel=document.getElementById("contentLabel");
 const subField=document.getElementById("subField");
 const subChecks=document.getElementById("subChecks");
 
+function runEntry(c,r){ return CATALOG.runs.find(e=>e.cosmo===c && e.real===r && (PREVIEW || e.released)); }
 function buildContent(){
-  const list = state.fam==="halos"?HALO_CONTENT:PART_CONTENT;
-  contentLabel.textContent = state.fam==="halos"?"Halo file types":"Particle quantities";
+  const isPkc = state.fam==="particles_pkc";
+  document.getElementById("famHint").textContent = FAM_HINT[state.fam] + (PREVIEW ? "  [preview: unreleased products shown]" : "");
+  document.getElementById("contentField").hidden = isPkc;
+  const list = state.fam==="halos"?HALO_CONTENT : state.fam==="halos_pq"?PQ_TYPES : PART_CONTENT;
+  contentLabel.textContent = FAMS[state.fam].kind==="halo"?"Halo file types":"Particle quantities";
   contentChecks.innerHTML="";
   // reset content selection to first item when switching family
   state.content = new Set([list[0][0]]);
@@ -578,20 +647,50 @@ document.querySelectorAll("#snapPresets button").forEach(b=>{
 });
 document.getElementById("mirror").addEventListener("change",e=>{ state.mirror=e.target.checked; render(); });
 
+/* ---- realisations ---- */
+function parseReals(str){
+  const out=new Set();
+  str.split(",").forEach(tok=>{ tok=tok.trim().replace(/^r/i,""); if(!tok) return;
+    const m=tok.match(/^(\d+)\s*-\s*r?(\d+)$/);
+    if(m){ let a=+m[1],b=+m[2]; if(a>b)[a,b]=[b,a]; for(let i=a;i<=b&&i<=999;i++) out.add(i); }
+    else if(/^\d+$/.test(tok)) out.add(+tok); });
+  return [...out].sort((a,b)=>a-b);
+}
+document.getElementById("realInput").addEventListener("input",e=>{ state.reals=parseReals(e.target.value); render(); });
+
 /* ---- URL construction ---- */
-function urlsForHalo(){
+let skipped=0;          // selected (cosmology, realisation) combinations with no such product on the server
+function urlsForHalo(){      // Gadget r1 FITS
   const u=[];
-  for(const c of state.cosmos) for(const s of state.snaps) for(const t of state.content)
-    u.push(`${BASE}halos/sahyadri/${c}/r1/compressed/out_${s}_${t}.fits.gz`);
+  for(const c of state.cosmos) for(const r of state.reals){ if(r!==1){ skipped++; continue; }
+    for(const s of state.snaps) for(const t of state.content)
+      u.push(`${BASE}halos/sahyadri/${c}/r1/compressed/out_${s}_${t}.fits.gz`); }
   return u;
 }
-function urlsForParticle(){
+function urlsForParquet(){
   const u=[];
-  for(const c of state.cosmos) for(const x of state.subs) for(const s of state.snaps) for(const q of state.content)
-    u.push(`${BASE}sims/sahyadri/${c}/r1/compressed/subsample${x}/comp_snapshot_${pad3(s)}_subsample${x}_${q}.h5`);
+  for(const c of state.cosmos) for(const r of state.reals){
+    const e=runEntry(c,r); if(!e){ skipped++; continue; }
+    for(const s of state.snaps) for(const t of state.content) if(e.halos_parquet.includes(t))
+      u.push(`${BASE}halos/sahyadri/${c}/r${r}/parquet/out_${s}_${t}.parquet`); }
   return u;
 }
-function buildUrls(){ return state.fam==="halos"?urlsForHalo():urlsForParticle(); }
+function urlsForParticle(){  // Gadget r1 HDF5
+  const u=[];
+  for(const c of state.cosmos) for(const r of state.reals){ if(r!==1){ skipped++; continue; }
+    for(const x of state.subs) for(const s of state.snaps) for(const q of state.content)
+      u.push(`${BASE}sims/sahyadri/${c}/r1/compressed/subsample${x}/comp_snapshot_${pad3(s)}_subsample${x}_${q}.h5`); }
+  return u;
+}
+function urlsForPkc(){       // pkdgrav3 runs, 1% subsample, one file per snapshot (writer 0)
+  const u=[];
+  for(const c of state.cosmos) for(const r of state.reals){
+    const e=runEntry(c,r); if(!e || !e.pkc_sub.includes(1)){ skipped++; continue; }
+    for(const s of state.snaps) u.push(`${BASE}sims/sahyadri/${c}/r${r}/pkc/snap.${pad3(s)}.s01.0.pkc`); }
+  return u;
+}
+function buildUrls(){ skipped=0;
+  return {halos:urlsForHalo, halos_pq:urlsForParquet, particles:urlsForParticle, particles_pkc:urlsForPkc}[state.fam](); }
 
 /* ---- render ---- */
 const termOut=document.getElementById("termOut");
@@ -611,12 +710,16 @@ function render(){
 
   const urls=buildUrls();
   fileCount.textContent = `${urls.length} file${urls.length===1?"":"s"}`;
+  const rr=document.getElementById("realResolved");
+  rr.innerHTML = !state.reals.length ? `<span style="color:var(--warn)">No valid realisations parsed.</span>`
+    : `Resolved: <b>${state.reals.length>8 ? state.reals.length+" realisations, r"+state.reals[0]+" \u2026 r"+state.reals[state.reals.length-1] : state.reals.map(r=>"r"+r).join(", ")}</b>`
+      + (skipped ? ` &mdash; <span style="color:var(--warn)">${skipped} cosmology/realisation combination${skipped===1?"":"s"} not available for this product</span>` : "");
 
   // terminal preview (HTML-colored, capped) + plain script
   const wgetOpts = state.mirror ? "-c -x -nH --cut-dirs=2" : "-c";
   const mirrorNote = state.mirror
     ? `# Files are saved into a local copy of the server's directory layout:\n`
-      + `#   halos/sahyadri/<cosmo>/r1/compressed/...   and   sims/sahyadri/<cosmo>/...\n`
+      + `#   halos/sahyadri/<cosmo>/r<N>/{compressed,parquet}/...   and   sims/sahyadri/<cosmo>/r<N>/{compressed,pkc}/...\n`
       + `# so the cosmology stays in the path and nothing overwrites across runs.\n`
       + `#   -x keep dir path | -nH drop hostname | --cut-dirs=2 drop 'data/sahyadri_sims'\n`
     : `# FLAT mode: every file lands in the current folder. Identical names across\n`

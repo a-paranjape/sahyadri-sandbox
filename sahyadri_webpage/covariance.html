@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Covariance runs — Sahyadri</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,300;8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="site-nav"></div>
+<div class="page-wrapper">
+
+  <div class="section">
+    <h2 class="section-title">Covariance runs</h2>
+    <p class="section-sub">A set of 100 independent realisations of the fiducial Sahyadri cosmology, for covariance
+       matrices of halo and clustering statistics at 2048&sup3; resolution.
+       <span class="badge badge-progress"><span class="badge-dot"></span>In Progress</span></p>
+    <hr class="section-rule">
+
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-title">What they are</div>
+        <ul class="science-list">
+          <li>Box 200 h<sup>-1</sup>Mpc, 2048&sup3; particles, fiducial cosmology <code>default2048</code>
+              (&Omega;<sub>m</sub>=0.3138, n<sub>s</sub>=0.9649, h=0.6736, A<sub>s</sub>=2.09&times;10<sup>-9</sup>)</li>
+          <li>100 realisations that differ only in the random seed of the initial conditions</li>
+          <li>2LPT initial conditions at z=49 from the CLASS linear power spectrum, as for the r1 suite</li>
+          <li>101 snapshots, z = 12 &hellip; 0, the same output times as r1</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-title">Code and format</div>
+        <ul class="science-list">
+          <li>Run with <b>pkdgrav3</b> (the r1 suite and the cosmology variations were run with Gadget-4)</li>
+          <li>Halos: Rockstar, the same pipeline and the same catalogs (basic, extended, vahc, tens) as r1, in
+              <b>Parquet</b></li>
+          <li>Particles: the 1&nbsp;% subsample as <b>.pkc</b> files with positions, velocities, IDs and, at z&le;0.5,
+              the potential</li>
+          <li>Directory <code>r&lt;N&gt;</code> per realisation, see <a href="downloads.html#paths">Downloads</a></li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-title">Using them</div>
+        <ul class="science-list">
+          <li>Pick the realisations in the <a href="downloads.html#builder">download builder</a>
+              (e.g. <code>3-10</code>) and choose Parquet / pkc</li>
+          <li>Read the .pkc files with the single-file
+              <a href="resources/pkcreader.py">pkcreader.py</a> (numpy and zstandard only)</li>
+          <li>Code differences between pkdgrav3 and Gadget-4 are documented in the technical note (to be linked)</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2 class="section-title">Available realisations</h2>
+    <p class="section-sub" id="covStatus">Loading&hellip;</p>
+    <div class="snap-scroll" style="max-height:none">
+      <table class="snap" style="font-size:.85rem">
+        <thead><tr><th style="text-align:left">Realisation</th><th style="text-align:left">Cosmology</th>
+          <th style="text-align:left">Halos (Parquet)</th><th style="text-align:left">Particles (pkc)</th></tr></thead>
+        <tbody id="covBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+<div id="site-footer"></div>
+<script src="js/main.js"></script>
+<script src="resources/catalog.js"></script>
+<script>
+(function(){
+  const preview = new URLSearchParams(location.search).has("preview");
+  const rows = CATALOG.runs.filter(e => e.cosmo===CATALOG.covariance.cosmo && e.real>1 && (preview || e.released))
+                           .sort((a,b)=>a.real-b.real);
+  document.getElementById("covStatus").textContent =
+    rows.length + " of " + CATALOG.covariance.n_planned + " planned realisations are available so far." + (preview ? " (preview: unreleased runs included)" : "");
+  document.getElementById("covBody").innerHTML = rows.map(e =>
+    `<tr><td>r${e.real}</td><td>${e.cosmo}</td><td>${e.halos_parquet.join(", ")}</td><td>${e.pkc_sub.length? e.pkc_sub.join("%, ")+"%":"-"}</td></tr>`).join("");
+})();
+</script>
+</body>
+</html>
