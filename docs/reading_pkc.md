@@ -1,0 +1,56 @@
+# Reading Sahyadri `.pkc` snapshots (standalone)
+
+`pkcreader.py` is one file. It needs only `numpy` and `zstandard`; no other part of this repository.
+
+## Install (pick one)
+
+```bash
+pip install numpy zstandard
+
+# A. one file, from the run-manager branch (no clone)
+curl -O https://raw.githubusercontent.com/a-paranjape/sahyadri-sandbox/run-manager/scripts/post-process/pkcreader.py
+
+# B. or clone and add the folder to the path
+git clone -b run-manager https://github.com/a-paranjape/sahyadri-sandbox.git
+export PYTHONPATH=$PWD/sahyadri-sandbox/scripts/post-process:$PYTHONPATH
+```
+
+Put `pkcreader.py` next to your script, or anywhere on `PYTHONPATH`. Check: `python -c "import pkcreader"`.
+
+## Read a snapshot
+
+A snapshot is a set of files `snap.<step>.s<pct>.<writer>.pkc` (one per subsample percent and writer). Give the
+prefix `snap.<step>`; the reader finds all files of that step in the directory.
+
+```python
+from pkcreader import PkcSnapshot
+
+s = PkcSnapshot("compressed/snap.02126")      # prefix: directory + snap.<step>
+print(s.redshift, s.scale, s.Lbox, s.npart, s.mpart, s.Om, s.Olam, s.hubble, s.percents)
+
+d = s.read(subsamples=[1])                    # the 1 % subsample only
+pos, vel, ids = d["pos"], d["vel"], d["ids"]  # (n,3) Mpc/h in [0,L); (n,3) km/s peculiar; (n,)
+d = s.read(fields=("pos", "pot"))             # peculiar potential (km/s)^2, if stored (z <= 0.5)
+print(s.has_potential)
+
+for pos, vel, ids in s.iter_blocks():         # streaming, <= 65536 particles at a time
+    ...
+```
+
+- Velocities are **peculiar velocities in km/s** (not Gadget's v/sqrt(a)).
+- A particle belongs to the same subsample in every snapshot, so subsamples can be followed between snapshots by ID.
+- Particles come out in file order; `read_block("pos")` and `read_block("ids")` line up.
+- Subsample percents available: 1, 3, 5, 9, 10, 12, 15, 20, 25 (a snapshot may hold only some of them).
+
+## Which step is halo snapshot N, or redshift z?
+
+Halo catalogs are numbered 0..100; the `.pkc` files carry the pkdgrav3 step number.
+
+- `snapnames.txt` in the run directory: line N (0-based) is the zero-padded step of halo snapshot N.
+  `sed -n $((N+1))p snapnames.txt` prints it.
+- `output_steps.txt`: the planned output steps with a and z.
+- `s.redshift` and `s.scale` in the header of the file itself always tell you the redshift of what you opened.
+
+The file format (header, blocks, coders) is specified in the pkdgrav3 repository (`docs/snapcomp_format.md`);
+`pkcreader.py` was written from that specification. The API of all functions is in
+`docs/api/scripts/post-process/pkcreader.md`.
