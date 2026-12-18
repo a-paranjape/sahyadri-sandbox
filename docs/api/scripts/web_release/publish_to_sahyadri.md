@@ -9,7 +9,7 @@ Prepare and send Sahyadri data (parquet halo catalogs, 1 % .pkc subsample) from 
 Sahyadri web server. Standard library only. Run on pawna.
 
 Nothing is sent unless `push --execute` is given, and nothing goes live on its own: files land in a STAGING
-directory on the server, outside the served tree, and `promote` moves them into the served tree afterwards.
+directory on the server (mode 700, so Apache cannot serve it), and `promote` moves them into the served tree afterwards.
 Nothing is ever deleted (no rsync --delete); the archive is only read.
 
 What is released

@@ -3,7 +3,7 @@
 Sahyadri web server. Standard library only. Run on pawna.
 
 Nothing is sent unless `push --execute` is given, and nothing goes live on its own: files land in a STAGING
-directory on the server, outside the served tree, and `promote` moves them into the served tree afterwards.
+directory on the server (mode 700, so Apache cannot serve it), and `promote` moves them into the served tree afterwards.
 Nothing is ever deleted (no rsync --delete); the archive is only read.
 
 What is released
@@ -46,7 +46,7 @@ import time
 ARCHIVE = '/storage/shadab/sahyadri_sims'
 SERVER = 'shadab@sahyadri.tifr.res.in'            # as in move_to_server.sh
 LIVE = '/data/sahyadri_sims'                      # served tree (move_to_server.sh)
-STAGING = '/data/sahyadri_sims_staging'           # NOT served; assumed to be on the same filesystem as LIVE
+STAGING = '/data/.staging_sahyadri'                # mode 700 (Apache cannot read it), same filesystem as LIVE; /data is served
 TYPES = ['basic', 'extended', 'vahc', 'tens']
 LEGACY_COSMOS = ['default2048', 'var_As_m2048', 'var_As_p2048', 'var_h_m2048', 'var_h_p2048',
                  'var_ns_m2048', 'var_ns_p2048', 'var_Om_m2048', 'var_Om_p2048']
@@ -248,8 +248,8 @@ def cmd_promote(a):
     items, _ = build(a)
     dests = sorted(i['dest'] for i in items)
     script = ('set -e\ncd %s\n' % shlex.quote(a.staging)
-              + ''.join(f'mkdir -p {shlex.quote(os.path.dirname(a.live + "/" + d))} && mv -n {shlex.quote(d)} {shlex.quote(a.live + "/" + d)}\n'
-                        for d in dests))
+              + ''.join(f'D={shlex.quote(os.path.dirname(a.live + "/" + d))}; mkdir -p "$D" && chmod 755 "$D" "$D/.." && '
+                        f'mv -n {shlex.quote(d)} {shlex.quote(a.live + "/" + d)}\n' for d in dests))
     if not a.execute:
         print(script[:2000], '...' if len(script) > 2000 else '')
         print(f'(dry run: {len(dests)} files would be moved from {a.staging} to {a.live}; mv -n never overwrites)')
