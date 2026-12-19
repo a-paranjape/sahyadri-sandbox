@@ -16,7 +16,7 @@ python -c "import pkcreader"                                    # check
 
 ## Download an example file
 
-One snapshot of the 1 % subsample (realisation r3, snapshot 82, z = 0.199; about 0.9 GB):
+One snapshot of the 1 % subsample (realisation r3, snapshot 82, z = 0.2013 in the file header; about 0.9 GB):
 
 ```bash
 wget -c -x -nH --cut-dirs=1 \

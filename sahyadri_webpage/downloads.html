@@ -468,7 +468,7 @@ http://sahyadri.tifr.res.in/data/sahyadri_sims/
        peculiar potential in (km/s)&sup2;. The same particles form the 1&nbsp;% subsample in every snapshot, so they can be
        followed between snapshots by ID. Read with <a href="resources/pkcreader.py">pkcreader.py</a> (below).</p>
     <p class="section-sub"><b>Test data, all particles of one snapshot.</b> For <code>default2048/r3</code>, snapshot 82
-       (z&nbsp;=&nbsp;0.199) is also available with <em>every</em> particle: nine files
+       (z&nbsp;=&nbsp;0.2013, nearest output to z&nbsp;=&nbsp;0.2) is also available with <em>every</em> particle: nine files
        <code>pkc_full/snap.082.s&lt;PP&gt;.0.pkc</code>, PP = 01, 03, 05, 09, 10, 12, 15, 20, 25 (per cent of the particles;
        together 100&nbsp;%), <b>about 81&nbsp;GB in all</b>. Intended for tests of methods that need the full
        particle set; download only if you have the space.</p>
@@ -519,7 +519,7 @@ mvir = t[<span class="st">"Mvir"</span>]                      <span class="cmt">
 </pre>
 
     <h3 class="grp-h">Halo catalogs &mdash; Parquet</h3>
-<pre class="code"><span class="cmt"># pip install pandas pyarrow</span>
+<pre class="code"><span class="cmt"># pip install pandas "pyarrow&gt;=21"   (older pyarrow, e.g. 19, fails with "Repetition level histogram size mismatch")</span>
 <span class="kw">import</span> pandas <span class="kw">as</span> pd
 cols = [<span class="st">"id"</span>, <span class="st">"Mvir"</span>, <span class="st">"x"</span>, <span class="st">"y"</span>, <span class="st">"z"</span>]
 df = pd.read_parquet(<span class="st">"out_100_basic.parquet"</span>, columns=cols)   <span class="cmt"># reads only these columns</span>
@@ -533,7 +533,7 @@ df = pd.read_parquet(<span class="st">"out_100_basic.parquet"</span>, columns=co
        (also <a href="https://github.com/a-paranjape/sahyadri-sandbox/blob/sahyadri_webpage/sahyadri_webpage/resources/reading_pkc.md" target="_blank" rel="noopener">on GitHub</a>).
        A worked example that runs in Google Colab, covering Parquet and pkc, is the notebook linked
        <a href="#nbhelp">above</a>.</p>
-<pre class="code"><span class="cmt"># 1. dependencies  2. the reader (one file)  3. an example file (r3, snapshot 82, z=0.2, 1%, ~0.9 GB)</span>
+<pre class="code"><span class="cmt"># 1. dependencies  2. the reader (one file)  3. an example file (r3, snapshot 82, z=0.2013, 1%, ~0.9 GB)</span>
 pip install numpy zstandard
 curl -O https://sahyadri.tifr.res.in/resources/pkcreader.py
 wget -c -x -nH --cut-dirs=1 http://sahyadri.tifr.res.in/data/sahyadri_sims/sims/sahyadri/default2048/r3/pkc/snap.082.s01.0.pkc
