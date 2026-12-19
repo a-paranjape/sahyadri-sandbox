@@ -14,7 +14,7 @@ const CATALOG = {
     {"cosmo":"var_ns_p2048","real":1,"halos_parquet":["basic","extended","vahc"],"pkc_sub":[],"released":true},
     {"cosmo":"var_Om_m2048","real":1,"halos_parquet":["basic","extended","vahc"],"pkc_sub":[],"released":true},
     {"cosmo":"var_Om_p2048","real":1,"halos_parquet":["basic","extended","vahc"],"pkc_sub":[],"released":true},
-    {"cosmo":"default2048","real":3,"halos_parquet":["basic","extended","vahc","tens"],"pkc_sub":[1],"released":false},
+    {"cosmo":"default2048","real":3,"halos_parquet":["basic","extended","vahc","tens"],"pkc_sub":[1],"full_snaps":[82],"released":true},
     {"cosmo":"default2048","real":4,"halos_parquet":["basic","extended","vahc","tens"],"pkc_sub":[1],"released":false},
     {"cosmo":"default2048","real":5,"halos_parquet":["basic","extended","vahc","tens"],"pkc_sub":[1],"released":false},
     {"cosmo":"default2048","real":8,"halos_parquet":["basic","extended","vahc","tens"],"pkc_sub":[1],"released":false}

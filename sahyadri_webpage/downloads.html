@@ -225,11 +225,11 @@
     </div>
 
 
-<div class="nb-cta">
+<div class="nb-cta" id="nbhelp">
   <p class="nb-cta-text">
     Prefer a worked example? A short Jupyter notebook shows how to load a particle
-    subsample and halo catalog and produce visualisation — no local
-    setup needed if you run it in Colab.
+    subsample and a halo catalog (FITS or Parquet), read the 1% <code>.pkc</code> particles of the covariance
+    runs, and produce visualisations — no local setup needed if you run it in Colab.
   </p>
 
 
@@ -289,8 +289,10 @@ http://sahyadri.tifr.res.in/data/sahyadri_sims/
      │    ├─ comp_snapshot_<span class="ph">&lt;NNN&gt;</span>_subsample<span class="ph">&lt;x&gt;</span>_ids.h5        <span class="cm"># NNN = 3-digit, zero-padded</span>
      │    ├─ comp_snapshot_<span class="ph">&lt;NNN&gt;</span>_subsample<span class="ph">&lt;x&gt;</span>_positions.h5
      │    └─ comp_snapshot_<span class="ph">&lt;NNN&gt;</span>_subsample<span class="ph">&lt;x&gt;</span>_velocities.h5
-     └─ pkc/                                            <span class="cm"># pkdgrav3 runs (covariance set), 1% subsample</span>
-          └─ snap.<span class="ph">&lt;NNN&gt;</span>.s01.0.pkc                 <span class="cm"># NNN = snapshot number 000..100, same as the halo catalogs</span>
+     ├─ pkc/                                            <span class="cm"># pkdgrav3 runs (covariance set), 1% subsample</span>
+     │    └─ snap.<span class="ph">&lt;NNN&gt;</span>.s01.0.pkc                 <span class="cm"># NNN = snapshot number 000..100, same as the halo catalogs</span>
+     └─ pkc_full/                                       <span class="cm"># test: all particles of ONE snapshot (r3, snapshot 82), ~81 GB</span>
+          └─ snap.082.s<span class="ph">&lt;PP&gt;</span>.0.pkc                  <span class="cm"># PP = 01,03,05,09,10,12,15,20,25 (per cent; together 100%)</span>
     </div>
 
     <h3 class="grp-h">Available cosmologies <span class="badge">sim_cosmo</span></h3>
@@ -465,6 +467,11 @@ http://sahyadri.tifr.res.in/data/sahyadri_sims/
        Gadget&rsquo;s v/&radic;a), particle IDs (the lattice index) and, at z &le; 0.5 (snapshots 64&ndash;100), the
        peculiar potential in (km/s)&sup2;. The same particles form the 1&nbsp;% subsample in every snapshot, so they can be
        followed between snapshots by ID. Read with <a href="resources/pkcreader.py">pkcreader.py</a> (below).</p>
+    <p class="section-sub"><b>Test data, all particles of one snapshot.</b> For <code>default2048/r3</code>, snapshot 82
+       (z&nbsp;=&nbsp;0.199) is also available with <em>every</em> particle: nine files
+       <code>pkc_full/snap.082.s&lt;PP&gt;.0.pkc</code>, PP = 01, 03, 05, 09, 10, 12, 15, 20, 25 (per cent of the particles;
+       together 100&nbsp;%), <b>about 81&nbsp;GB in all</b>. Intended for tests of methods that need the full
+       particle set; download only if you have the space.</p>
 
     <h3 class="grp-h">Particle subsamples <span class="badge">HDF5 &middot; compressed</span></h3>
     
@@ -519,7 +526,18 @@ df = pd.read_parquet(<span class="st">"out_100_basic.parquet"</span>, columns=co
 <span class="kw">print</span>(len(df), df.columns.tolist())
 </pre>
 
-    <h3 class="grp-h">Particle subsample &mdash; pkc (pkdgrav3 runs)</h3>
+    <h3 class="grp-h">Particle subsample &mdash; pkc (pkdgrav3 runs): setup and first read</h3>
+    <p class="section-sub">Three steps: install the two dependencies, download the one-file reader, read a file.
+       The complete note, with the download command for an example file and for the 100&nbsp;% test snapshot, is
+       <a href="resources/reading_pkc.md">reading_pkc.md</a>
+       (also <a href="https://github.com/a-paranjape/sahyadri-sandbox/blob/sahyadri_webpage/sahyadri_webpage/resources/reading_pkc.md" target="_blank" rel="noopener">on GitHub</a>).
+       A worked example that runs in Google Colab, covering Parquet and pkc, is the notebook linked
+       <a href="#nbhelp">above</a>.</p>
+<pre class="code"><span class="cmt"># 1. dependencies  2. the reader (one file)  3. an example file (r3, snapshot 82, z=0.2, 1%, ~0.9 GB)</span>
+pip install numpy zstandard
+curl -O https://sahyadri.tifr.res.in/resources/pkcreader.py
+wget -c -x -nH --cut-dirs=1 http://sahyadri.tifr.res.in/data/sahyadri_sims/sims/sahyadri/default2048/r3/pkc/snap.082.s01.0.pkc
+</pre>
 <pre class="code"><span class="cmt"># pip install numpy zstandard   and download pkcreader.py (one file) from this site:</span>
 <span class="cmt"># curl -O https://sahyadri.tifr.res.in/resources/pkcreader.py</span>
 <span class="kw">from</span> pkcreader <span class="kw">import</span> PkcSnapshot
