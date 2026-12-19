@@ -32,6 +32,7 @@ Selection
   --cov r3,r4,r5 | r2-r9          covariance realisations (pkdgrav3); --cosmo default2048, --stem Sahyadri_L200N2048
   --snaps 0-100                   halo snapshot numbers
   --types basic,extended,vahc,tens  parquet types (those that exist are used)
+  --full-snaps 82                 all subsample files (100 % of the particles) of these snapshots -> pkc_full/
   --no-parquet / --no-pkc
 
 Checksums come from the archive's state/<STEM>/<cosmo>/r<N>/SHA256SUMS where it has the file (all archived pkdgrav3

@@ -26,6 +26,7 @@ Selection
   --cov r3,r4,r5 | r2-r9          covariance realisations (pkdgrav3); --cosmo default2048, --stem Sahyadri_L200N2048
   --snaps 0-100                   halo snapshot numbers
   --types basic,extended,vahc,tens  parquet types (those that exist are used)
+  --full-snaps 82                 all subsample files (100 % of the particles) of these snapshots -> pkc_full/
   --no-parquet / --no-pkc
 
 Checksums come from the archive's state/<STEM>/<cosmo>/r<N>/SHA256SUMS where it has the file (all archived pkdgrav3
@@ -134,6 +135,19 @@ def build(a):
                     items.append(dict(src=src, rel=rel, run=tag, size=os.path.getsize(src),
                                       dest=f"sims/sahyadri/{run['cosmo']}/r{run['real']}/pkc/snap.{n:03d}.s01.{w}.pkc",
                                       sha256=sums.get(rel) or cache.get(rel)))
+        for n in (parse_ranges(a.full_snaps, 0, 100) if a.full_snaps and not run['legacy'] else []):
+            # all subsamples (100 % of the particles) of one snapshot -> pkc_full/
+            names = [l.strip() for l in open(f"{ARCHIVE}/{run['snapnames']}") if l.strip()]
+            found = sorted(f for f in os.listdir(f"{ARCHIVE}/{run['pkc']}") if re.fullmatch(rf'snap\.{names[n]}\.s\d+\.\d+\.pkc', f))
+            if len(found) < 9:
+                problems.append(f'{tag}: full snapshot {n}: only {len(found)} subsample files')
+            for f in found:
+                _, _, sp, w, _ = f.split('.')
+                rel = f"{run['pkc']}/{f}"
+                src = f'{ARCHIVE}/{rel}'
+                items.append(dict(src=src, rel=rel, run=tag, size=os.path.getsize(src),
+                                  dest=f"sims/sahyadri/{run['cosmo']}/r{run['real']}/pkc_full/snap.{n:03d}.{sp}.{w}.pkc",
+                                  sha256=sums.get(rel) or cache.get(rel)))
     return items, problems
 
 
@@ -143,6 +157,7 @@ def fill_sums(items, a):
         return
     if not a.compute_missing:
         return
+    os.makedirs(a.work, exist_ok=True)
     cpath = os.path.join(a.work, 'sums_cache.json')
     cache = json.load(open(cpath)) if os.path.exists(cpath) else {}
 
@@ -286,6 +301,7 @@ def main():
     p.add_argument('--stem', default='Sahyadri_L200N2048')
     p.add_argument('--snaps', default='0-100')
     p.add_argument('--types', default=','.join(TYPES))
+    p.add_argument('--full-snaps', default='', help='snapshots whose subsamples (100 %% of the particles) are sent to pkc_full/')
     p.add_argument('--no-parquet', action='store_true')
     p.add_argument('--no-pkc', action='store_true')
     p.add_argument('--compute-missing', action='store_true')
