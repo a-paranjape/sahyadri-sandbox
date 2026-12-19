@@ -78,8 +78,11 @@ Work in a clone/worktree on a branch off `sahyadri_webpage`; push to `sahyadri_w
 3. **`downloads.html`**: the builder is driven by the catalogue. The snapshot/redshift table inside it comes from the
    Gadget runs; pkdgrav3 files carry their own redshift in the header (snapshot 82 is z = 0.2013 there, 0.199 in the
    table). Do not quote redshifts from the table for pkdgrav3 data.
-4. **Reader changes**: if `scripts/post-process/pkcreader.py` changes, copy it to `resources/pkcreader.py` and update
-   `resources/reading_pkc.md` (and `docs/reading_pkc.md` in this repo).
+4. **Reader changes**: `scripts/post-process/pkcreader.py` is the master copy. After changing it run
+   `python3 scripts/web_release/check_site_copies.py --web <checkout>/sahyadri_webpage` (add `--sync` to copy it over the
+   site copy), commit on the web branch and deploy `resources/pkcreader.py`. Also run the check before every release.
+   The two notes differ on purpose (`docs/reading_pkc.md` is developer-facing, `resources/reading_pkc.md` is the
+   user-facing rewrite): update both by hand when facts change (options, file names, sizes).
 5. **Notebook**: edit `Sahyadri_read_particles.ipynb`, validate (`python -c "import json;json.load(open(...))"`) and
    **run the new cells against the live server** before pushing (they download from it). The Parquet files need
    `pyarrow>=21` (pyarrow 19 fails with "Repetition level histogram size mismatch"); the notebook installs it.
