@@ -1186,7 +1186,13 @@ class Run:
         D['rs_done'] = sorted(cov)
         D['rs_redo'] = sorted(set(D['rs_redo']) - cov)
         last = {}
+        acked = set(self.ms.get('acked', []))
         for j in D['jobs']:
+            # an acknowledged job that vanished from PBS (e.g. a duplicate queued behind a retry that was taken out)
+            # must not hide an older job of the stage that succeeded: otherwise a passed verify (job 2539712) is
+            # ignored because the stale job 2539714 has a higher number (r9, 22 Dec 2026: the archive never started)
+            if j['status'] == 'gone' and j['job'] in acked and j['stage'] in last and last[j['stage']]['status'] == 'done':
+                continue
             last[j['stage']] = j
         D['last'] = last
         D['active'] = [j for j in D['jobs'] if j['status'] in ('submitted', 'queued', 'held', 'running', 'exiting')]
