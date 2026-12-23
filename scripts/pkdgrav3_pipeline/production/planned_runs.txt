@@ -24,9 +24,19 @@
 #             post_site=pride (swarm, leap: halo stages rockstar ... verify on pride, which shares /user1; the
 #                    manager runs post_site_conf.py on pride before registering the run. Needed on leap, which
 #                    has no Rockstar. Only for a run set up from this line; an older run: see the README)
+#             sidm=1 (SIDM run: (sigma/m)_0 in cm^2/g; run name <cosmo><N>_sidm1, pkdgrav3 from the site's SIDM install,
+#                    install_sidm.sh; the same realisation as a CDM run has the same seed: identical initial conditions)
+#             sidm_w=100 (velocity scale w [km/s] of sigma/m = sigma0 / (1 + v^2/w^2)^2; name ..._sidm10w100)
+#             sidm_kappa=0.04 sidm_pmax=0.1 sidm_seed=N sidm_neighbors=32 sidm_max_grav_steps=16 sidm_int_pos=1
+#                    (SIDM parameters; defaults as given; sidm_int_pos: bMemIntegerPosition, not tested with SIDM yet)
+#             pkd_par="dEta = 0.2; nReplicas = 1" (extra pkdgrav3 parameters, appended to p.par; quote with spaces)
+#             pkd=DIR (another pkdgrav3 install, PKD_IO_ROOT)
+#             dprof=1 (stage dprof, individual halo profiles, after vahc; default 1 for SIDM runs, 0 for CDM)
 #   examples
 #   leap     workq    default    2048  200  101    0         post_site=pride keep_pct=9
 #   swarm    workq    default    2048  200  102    0         post_site=pride keep_pct=9
+#   swarm    workq    default    512   200  2      0         sidm=1 dprof=1          (SIDM twin of the CDM 512^3 r2)
+#   swarm    workq    default    512   200  2      0         sidm=10 sidm_w=100
 # Runs above 512^3 need approval: add them here only once approved.
 #
 # site     queue    cosmology  N     L    reals  priority  options

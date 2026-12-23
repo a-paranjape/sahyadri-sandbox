@@ -106,6 +106,17 @@ def sidm_par_lines(a, seed):
     ]
 
 
+def dprof_block(a, N, R):
+    """run.conf lines of stage dprof (individual halo profiles)."""
+    big = N > 512
+    return ('\n# individual halo profiles (stage dprof, job_dprof.pbs; post-process/halo_density_profile.py): in the chain\n'
+            '# after vahc with DPROF=1, else postprocess.sh dprof. Snapshots: DPROF_SNAPS full (the kept full snapshots) |\n'
+            '# all | last | list; halos with >= DPROF_NMIN particles; DPROF_ARGS: other options (--subhalos, --nbins, ...)\n'
+            'DPROF=%d; DPROF_SNAPS=full; DPROF_NMIN=1000; DPROF_ARGS=""\n'
+            'DPROF_NCPU=%d; DPROF_MEM=%s; DPROF_WALL=%s' % (a.dprof, R['PP'][0], '160gb' if big else '64gb',
+                                                           R['PP'][2] if big else '24:00:00'))
+
+
 def model_block(a, seed):
     """run.conf lines describing the dark-matter model (informational; the parameters are in p.par)."""
     if a.sidm is None:
@@ -643,6 +654,9 @@ def main():
                     help='SIDM with bMemIntegerPosition (not tested yet; default for SIDM runs: doubles)')
     ap.add_argument('--pkd-par', default='', metavar="'NAME = VALUE; ...'",
                     help='extra pkdgrav3 parameters appended to p.par (they override the lines above them)')
+    ap.add_argument('--dprof', type=int, choices=(0, 1), default=None,
+                    help='1: stage dprof (individual halo profiles, job_dprof.pbs) in the chain after vahc; '
+                         'default 1 for SIDM runs, 0 for CDM (postprocess.sh dprof runs it later in either case)')
     ap.add_argument('--force', action='store_true', help='overwrite existing configuration files')
     ap.add_argument('--schedule', nargs='?', const=0, type=int, default=None, metavar='PRIORITY',
                     help='register with the run manager and queue the simulations (priority, default 0)')
@@ -660,6 +674,8 @@ def main():
     elif a.sidm_w is not None:
         sys.exit('--sidm-w needs --sidm')
     parse_pkd_par(a.pkd_par)   # exits on a malformed list
+    if a.dprof is None:
+        a.dprof = 1 if a.sidm is not None else 0
     if a.check_interval is None:
         a.check_interval = 250 if a.site == 'pawna' else 100
     user = os.environ.get('USER', 'shadab')
@@ -998,7 +1014,7 @@ FITS_DELETE_ASCII=0     # keep 0 with the manager: verify reads the .vahc/.tens/
 # verified like the FITS). 0: no Parquet (stage skipped, nothing archived; the directory can then be deleted)
 PARQUET=1
 %(model)s
-%(potstats)s''' % dict(model=model_block(a, seed), name=name, now=now, sandbox=SANDBOX, pkd=a.pkd_io_root, codes=a.codes, root=a.root, sdir=sdir, hdir=hdir,
+%(potstats)s''' % dict(model=model_block(a, seed) + '\n' + dprof_block(a, N, res), name=name, now=now, sandbox=SANDBOX, pkd=a.pkd_io_root, codes=a.codes, root=a.root, sdir=sdir, hdir=hdir,
            archive=a.archive, keepz=a.keep_full_z, keeppct=a.keep_pct,
            stem=stem, r=r, N=N, L='%g' % L, nout=len(a_out), sub=SUBSAMPLES,
            sim_n=R['SIM'][0], sim_m=R['SIM'][1], sim_w=R['SIM'][2], rs_n=R['RS'][0], rs_m=R['RS'][1], rs_w=R['RS'][2], rs_nodes=(R['RS'][3] if len(R['RS']) > 3 else 1),
@@ -1036,7 +1052,9 @@ esac
 #                            (XC_* in run.conf, job_xcorr.pbs)
 #   ./postprocess.sh vprof   stacked volume-weighted potential profiles around halos (xcorr mass bins) at every
 #                            output that stores the potential, then verify (VPROF_* in run.conf, job_vprof.pbs)
-#   ./postprocess.sh all     vpot, fits, xcorr, vprof, verify
+#   ./postprocess.sh dprof   individual halo density profiles (kept full snapshots; SIDM: ratios to the CDM twin),
+#                            then verify (DPROF_* in run.conf, job_dprof.pbs)
+#   ./postprocess.sh all     vpot, fits, xcorr, vprof, dprof, verify
 #   ./postprocess.sh dry ... print the qsub commands only
 # The products are kept files (FITS, xcorr/): after the archive the archive is not updated by this script.
 SUB=%(pipe)s/submit_pipeline.sh
@@ -1046,8 +1064,9 @@ case "${1:-}" in
   vpot)  exec "$SUB" "$CONF" --stages vpot,fits,verify $DRY ;;
   xcorr) exec "$SUB" "$CONF" --stages xcorr,verify $DRY ;;
   vprof) exec "$SUB" "$CONF" --stages vprof,verify $DRY ;;
-  all)   exec "$SUB" "$CONF" --stages vpot,fits,xcorr,vprof,verify $DRY ;;
-  *)     sed -n '2,14p' "$0"; exit 1 ;;
+  dprof) exec "$SUB" "$CONF" --stages dprof,verify $DRY ;;
+  all)   exec "$SUB" "$CONF" --stages vpot,fits,xcorr,vprof,dprof,verify $DRY ;;
+  *)     sed -n '2,16p' "$0"; exit 1 ;;
 esac
 ''' % dict(name=name, now=now, pipe=PIPE, sdir=sdir)
         write(os.path.join(sdir, 'postprocess.sh'), pp, a.force, 0o755)
