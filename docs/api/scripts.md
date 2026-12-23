@@ -214,6 +214,19 @@ Rerunning updates the clones and rebuilds. Nothing outside <root> is changed (pe
 in ~/miniconda3 when the account has no conda).
 ```
 
+## `scripts/pkdgrav3_pipeline/install_sidm.sh`
+
+Source: [install_sidm.sh](../../scripts/pkdgrav3_pipeline/install_sidm.sh)
+
+```text
+Separate pkdgrav3 install for SIDM runs (branch sidm of github.com/shadaba/pkdgrav3), next to a production install
+made by install_production.sh. setup_production.py --sidm uses it (SITES[site]['pkd_sidm']).
+  bash install_sidm.sh swarm          -> /user1/$USER/sahyadri_sidm/pkdgrav3_io/{pkdgrav3,env,build,build_snapcomp}
+The conda environment is the production one, linked (env -> <production>/pkdgrav3_io/env), not copied or changed: the
+sidm branch builds with the same toolchain. Rerun to update: fast-forward of the clone, then the same build. The
+production install is only read.
+```
+
 ## `scripts/pkdgrav3_pipeline/job_archive.pbs`
 
 Source: [job_archive.pbs](../../scripts/pkdgrav3_pipeline/job_archive.pbs)
@@ -238,6 +251,30 @@ configs kept in logs/, Rockstar's out_*.list / halos_* / hlists / outputs delete
 and only copies the hlists).
 Restart: rerun; consistent-trees starts over from the Rockstar outputs (needs CLEAN_ROCKSTAR=0 on the earlier run
 if it had already cleaned).
+```
+
+## `scripts/pkdgrav3_pipeline/job_dprof.pbs`
+
+Source: [job_dprof.pbs](../../scripts/pkdgrav3_pipeline/job_dprof.pbs)
+
+```text
+Stage dprof (optional; CDM and SIDM runs): individual halo dark-matter profiles from all particles of the .pkc
+snapshots and the consistent-trees catalogues out_<snap>.trees (post-process/halo_density_profile.py): per host
+halo with >= DPROF_NMIN particles, density, enclosed mass, circular velocity, velocity dispersions and anisotropy
+in bins of r/Rvir, shapes, the Power et al. (2003) convergence radius, NFW and cored-NFW fits, and for SIDM runs
+the radius of one scatter per particle over the age of the universe; stacked profiles per mass bin. An SIDM run
+with a CDM twin (same realisation, name without the _sidm... suffix) also gets the matched profile ratios.
+  in the chain after vahc when run.conf has DPROF=1 (setup_production.py --dprof 1, plan option dprof=1)
+  submit_pipeline.sh <run.conf> --stages dprof,verify   (postprocess.sh dprof; manager page: post-processing)
+Config (all optional):
+  DPROF_SNAPS    full (default): the snapshots whose full particle data are kept (KEEP_FULL_Z / KEEP_FULL_SNAPS);
+                 all; last; or a list, e.g. 12,40,99
+  DPROF_NMIN     particles in Mvir of the smallest halo (default 1000)
+  DPROF_ARGS     other options of halo_density_profile.py (--subhalos, --nbins, --rmin, --rmax, --recentre,
+                 --nfit, --mbins)
+  DPROF_NCPU, DPROF_MEM, DPROF_WALL   resources (default PP_NCPU cores, PP_MEM, 24 h; submit_pipeline.sh)
+Output: $HALO_DIR/dprof/out_<snap>_dprof.npz (+ out_<snap>_dprof_twin.npz), kept with the run. Restart: rerun;
+snapshots with profiles are skipped (the twin file is redone when both runs have the profiles).
 ```
 
 ## `scripts/pkdgrav3_pipeline/job_fits.pbs`
@@ -542,7 +579,8 @@ Source: [submit_pipeline.sh](../../scripts/pkdgrav3_pipeline/submit_pipeline.sh)
 
 ```text
 Submit the Sahyadri pkdgrav3 pipeline for one run as a chain of PBS jobs:
-  sim -> rockstar -> ctrees -> vahc -> fits -> parquet   (each starts only if the previous one succeeded: afterok;
+  sim -> rockstar -> ctrees -> vahc -> [dprof] -> fits -> parquet   (each starts only if the previous one succeeded:
+  afterok; dprof only with DPROF=1 in run.conf: individual halo profiles, job_dprof.pbs;
   parquet only with PARQUET=1 in run.conf: Parquet copy of the FITS in <halo dir>/parquet, job_parquet.pbs)
   optional, only when named in --stages: vpot (halo potential profiles, job_vpot.pbs; then fits again),
   xcorr (halo-halo potential cross-correlation, job_xcorr.pbs), vprof (stacked volume-weighted potential profiles

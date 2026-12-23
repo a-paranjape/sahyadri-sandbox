@@ -51,7 +51,13 @@ Run with the pipeline's Python (numpy, scipy), e.g. /storage/shadab/pipeline_tes
 
 - [`read_cosmo`](#read_cosmo) - Read `cosmologies/<name>.cosmo` (`KEY = value` lines; COMMENT lines kept whole) into a dict.
 - [`reals_of`](#reals_of) - Expand a realisation list like `'1-3,7'` to `[1, 2, 3, 7]`.
+- [`sidm_par_lines`](#sidm_par_lines) - p.par lines of an SIDM run (empty for CDM). The SIDM seed defaults to the initial-condition seed.
+- [`dprof_block`](#dprof_block) - run.conf lines of stage dprof (individual halo profiles).
+- [`model_block`](#model_block) - run.conf lines describing the dark-matter model (informational; the parameters are in p.par).
 - [`seed_of`](#seed_of) - Initial-condition seed of realisation `r` from `config/sims/seeds.txt` (exits if missing).
+- [`fmt_num`](#fmt_num) - 1 -&gt; '1', 0.5 -&gt; '0p5', 1e5 -&gt; '1e05' (run names).
+- [`model_tag`](#model_tag) - Run-name suffix of the dark-matter model: '' (CDM), '\_sidm1', '\_sidm10w100' (sigma/m [cm^2/g], w [km/s]).
+- [`parse_pkd_par`](#parse_pkd_par) - --pkd-par 'name = value; name2 = value2' -&gt; ['name = value', ...] (pkdgrav3 parameter lines appended to p.par).
 - [`dark_energy`](#dark_energy) - (w0, wa) of a cosmology file; (-1, 0) is a cosmological constant.
 - [`growth`](#growth) - Linear growth D(a) for matter + curvature + (w0, wa) dark energy, no radiation, as pkdgrav3 integrates it (H from csmExp2Hub; growth ODE of csmComoveGrowth). Same function as the P(k) checks (class\_pk.growth).
 - [`ic_spectrum`](#ic_spectrum) - pkdgrav3 transfer table and dSigma8 that reproduce the CLASS P(k) at Z\_START.
@@ -94,6 +100,30 @@ reals_of(s)
 
 Expand a realisation list like `'1-3,7'` to `[1, 2, 3, 7]`.
 
+## sidm_par_lines
+
+```python
+sidm_par_lines(a, seed)
+```
+
+p.par lines of an SIDM run (empty for CDM). The SIDM seed defaults to the initial-condition seed.
+
+## dprof_block
+
+```python
+dprof_block(a, N, R)
+```
+
+run.conf lines of stage dprof (individual halo profiles).
+
+## model_block
+
+```python
+model_block(a, seed)
+```
+
+run.conf lines describing the dark-matter model (informational; the parameters are in p.par).
+
 ## seed_of
 
 ```python
@@ -101,6 +131,30 @@ seed_of(r)
 ```
 
 Initial-condition seed of realisation `r` from `config/sims/seeds.txt` (exits if missing).
+
+## fmt_num
+
+```python
+fmt_num(x)
+```
+
+1 -&gt; '1', 0.5 -&gt; '0p5', 1e5 -&gt; '1e05' (run names).
+
+## model_tag
+
+```python
+model_tag(sidm, sidm_w=None)
+```
+
+Run-name suffix of the dark-matter model: '' (CDM), '\_sidm1', '\_sidm10w100' (sigma/m [cm^2/g], w [km/s]).
+
+## parse_pkd_par
+
+```python
+parse_pkd_par(text)
+```
+
+--pkd-par 'name = value; name2 = value2' -&gt; ['name = value', ...] (pkdgrav3 parameter lines appended to p.par).
 
 ## dark_energy
 
