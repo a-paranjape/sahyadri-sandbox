@@ -10,6 +10,11 @@
                                    its scratch data deleted (sim, halo, state, trash; mirror for a remote run); the
                                    archive is never touched, only shown
   manager.py list                  registered runs
+  manager.py status [--all]        one line per unfinished run, then failures, plan errors and unreadable budgets
+  manager.py retry|ack|pause|resume <[site:]stem/rN>   the page's buttons: resubmit the failed stage / acknowledge the
+                                   failure without resubmitting / pause or resume the automation
+  manager.py postprocess <run> vpot|xcorr|vprof|parquet|all   optional products (before the archive only)
+  manager.py act <action> key=value ...   any page action (values are strings: leave a key out instead of =0/false)
   manager.py schedule <stem/rN> [--priority N] [--at "YYYY-MM-DD HH:MM"]   queue the simulation (lower priority first)
   manager.py unschedule <stem/rN>
   manager.py queue <site> <queue> open|drain|closed   change a queue's state in the queues file (~/.sahyadri_mgr/queues.txt)
@@ -4524,6 +4529,54 @@ def call(action):
     return 0 if r['ok'] else 1
 
 
+def state():
+    """The page's state (``/api/state``) of the running manager, as a dict."""
+    import http.client
+
+    class C(http.client.HTTPConnection):
+        """HTTPConnection over the manager's unix socket."""
+        def connect(self):
+            """Connect to ``SOCK`` instead of a TCP host."""
+            self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.sock.connect(SOCK)
+    c = C('localhost', timeout=120)
+    c.request('GET', '/api/state')
+    return json.loads(c.getresponse().read())
+
+
+def status(all_runs=False):
+    """Print one line per run that is not finished (``manager.py status``; ``--all``: every run), then the failed ones
+    with their reason, the plan lines in error and the budgets that cannot be read."""
+    s = state()
+    if 'runs' not in s:
+        print('the manager is still starting (no state yet); try again in a minute')
+        return 1
+    done = ('purged', 'archived')
+    for r in sorted(s['runs'], key=lambda x: (x['site'], x['name'])):
+        if not all_runs and r['phase'] in done and not r.get('failed') and not r.get('err'):
+            continue
+        sm = r.get('sim') or {}
+        f = r.get('failed')
+        print('%-17s %-46s %-18s step %s/%s%s%s' % (r['site'], r['name'].split(':')[-1].replace('Sahyadri_', ''), r['phase'],
+              int(sm.get('step') or 0), sm.get('nsteps') or '-', '  PAUSED' if r.get('paused') else '',
+              '  FAILED %s' % f.get('stage') if f else ''))
+    print()
+    for r in s['runs']:
+        f = r.get('failed')
+        if f:
+            print('FAILED %s: stage %s job %s rc %s %s' % (r['name'], f.get('stage'), f.get('job'), f.get('rc'),
+                                                        (f.get('msg') or f.get('log') or '')[:200]))
+        if r.get('err'):
+            print('ERROR  %s: %s' % (r['name'], str(r['err'])[:200]))
+    for p in s.get('plan', []):
+        if p.get('state') == 'error':
+            print('PLAN   line %s %s: %s' % (p['lineno'], p['name'], (p.get('msg') or '')[:200]))
+    for b in s.get('budgets', []):
+        if b.get('err'):
+            print('BUDGET %s %s: %s' % (b['site'], b['name'], str(b['err'])[:160]))
+    return 0
+
+
 def main():
     """Command line: ``serve``, ``add <conf>`` / ``add site:/conf``, and the CLI actions (see the module
     docstring for the full list).
@@ -4604,6 +4657,20 @@ def main():
     elif cmd == 'limits':
         a = dict(action='set_limits')
         a.update(kv.split('=', 1) for kv in sys.argv[2:])
+        sys.exit(call(a))
+    elif cmd == 'status':
+        sys.exit(status('--all' in sys.argv))
+    elif cmd in ('retry', 'ack', 'pause', 'resume', 'postprocess'):
+        # the page's buttons: retry the failed stage, acknowledge a failure without resubmitting, pause/resume the
+        # automation, optional products (postprocess <run> vpot|xcorr|vprof|parquet|all)
+        a = dict(action=cmd, run=sys.argv[2])
+        if cmd == 'postprocess':
+            a['what'] = sys.argv[3]
+        sys.exit(call(a))
+    elif cmd == 'act':
+        # any page action: manager.py act <action> key=value ...  (e.g. act submit_sim run=<name> restart=1)
+        a = dict(action=sys.argv[2])
+        a.update(kv.split('=', 1) for kv in sys.argv[3:])
         sys.exit(call(a))
     elif cmd == 'list':
         for r in load_cfg()['runs']:
