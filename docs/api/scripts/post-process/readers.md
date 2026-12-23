@@ -36,10 +36,14 @@ Reader for HDF5 Gadget-4 snapshot. Reads single snapshot for one particle type.
 ### SnapshotReader.__init__
 
 ```python
-__init__(self, sim_stem='scm1024', real=1, snap=200, ptype=1, logfile=None, verbose=True, read_header=True, use_compressed=False, subsamples=[])
+__init__(self, sim_stem='scm1024', real=1, snap=200, ptype=1, logfile=None, verbose=True, read_header=True, use_compressed=False, subsamples=[], partial_pkc=False)
 ```
 
-use\_compressed will read using compressed files, in this case one could give a series of subsamples to accumulate all the file for outputs. This should match the subsamples given while compressing
+use\_compressed will read using compressed files, in this case one could give a series of subsamples to accumulate all the file for outputs. This should match the subsamples given while compressing.
+partial\_pkc (pkdgrav3 .pkc only, default False): accept a snapshot that holds only some of the subsamples, as in an archive
+(the kept full snapshots hold all, the others only KEEP\_SUBSAMPLE\_PCT) or the published 1 %. Off by default: a missing
+file in a working directory must still stop the run (vahc with PP\_DOWN\_TO=0 needs every particle). With it on, `npart`
+stays the full particle count and `npart_this` is the number present; read\_block returns the particles present.
 
 ### SnapshotReader.read_snapshot_header
 
@@ -155,12 +159,12 @@ Reader for (ROCKSTAR) halo catalog.
 ### HaloReader.__init__
 
 ```python
-__init__(self, sim_stem='scm1024', real=1, snap=200, logfile=None, verbose=True, read_header=True)
+__init__(self, sim_stem='scm1024', real=1, snap=200, logfile=None, verbose=True, read_header=True, partial_pkc=False)
 ```
 
 Set up the halo catalogue of snapshot `snap`: column names and types of the hlist and value-added
 tables, the smoothing scales, the run's `scales.txt` and default mass limits; with `read_header` the
-snapshot header is read too.
+snapshot header is read too. `partial_pkc=True` opens a .pkc snapshot that holds only some subsamples (archive).
 
 ### HaloReader.read_this
 

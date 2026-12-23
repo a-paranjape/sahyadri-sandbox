@@ -37,8 +37,12 @@ def ltime(date=True):
 class SnapshotReader(Utilities,Paths):
     """ Reader for HDF5 Gadget-4 snapshot. Reads single snapshot for one particle type. """
     ###############################################
-    def __init__(self,sim_stem='scm1024',real=1,snap=200,ptype=1,logfile=None,verbose=True,read_header=True,use_compressed=False,subsamples=[]):
-        '''use_compressed will read using compressed files, in this case one could give a series of subsamples to accumulate all the file for outputs. This should match the subsamples given while compressing'''
+    def __init__(self,sim_stem='scm1024',real=1,snap=200,ptype=1,logfile=None,verbose=True,read_header=True,use_compressed=False,subsamples=[],partial_pkc=False):
+        '''use_compressed will read using compressed files, in this case one could give a series of subsamples to accumulate all the file for outputs. This should match the subsamples given while compressing.
+        partial_pkc (pkdgrav3 .pkc only, default False): accept a snapshot that holds only some of the subsamples, as in an archive
+        (the kept full snapshots hold all, the others only KEEP_SUBSAMPLE_PCT) or the published 1 %. Off by default: a missing
+        file in a working directory must still stop the run (vahc with PP_DOWN_TO=0 needs every particle). With it on, ``npart``
+        stays the full particle count and ``npart_this`` is the number present; read_block returns the particles present.'''
         # code below inspired by Pylians (https://github.com/franciscovillaescusa/Pylians3/blob/master/library/readgadget.py)
         # and simplified to focus on Gadget-4 HDF5 snapshots.
         Paths.__init__(self)
@@ -52,6 +56,7 @@ class SnapshotReader(Utilities,Paths):
         self.verbose = verbose
         self.use_compressed=use_compressed
         self.subsamples=subsamples
+        self.partial_pkc=partial_pkc
         self.compressed_fileroot='comp_snapshot_{0:03d}'.format(self.snap) 
         
         self.snapshot_file = self.sim_path + self.sim_stem + '/r'+str(self.real) + '/snapshot_{0:03d}'.format(self.snap)
@@ -152,13 +157,14 @@ class SnapshotReader(Utilities,Paths):
     def read_pkc_header(self):
         """Open the .pkc snapshot (``PkcSnapshot``) and set the header attributes from it."""
         from pkcreader import PkcSnapshot
-        self.pkc = PkcSnapshot(self.find_pkc())
+        self.pkc = PkcSnapshot(self.find_pkc(), partial=getattr(self, 'partial_pkc', False))
         self.snapshot_file, self.snapshot_ext = self.pkc.prefix, '.pkc'
         if self.verbose:
             self.print_this('Snapshot Reader:\n... preparing to read pkdgrav3 compressed snapshot: '+self.pkc.prefix,self.logfile)
         self.scale    = self.pkc.scale
         self.redshift = self.pkc.redshift
-        self.npart    = self.npart_this = int(self.pkc.npart)
+        self.npart    = int(self.pkc.npart)                 # all particles of the snapshot
+        self.npart_this = int(self.pkc.count()) if getattr(self, 'partial_pkc', False) else self.npart   # present in the files
         self.nFile    = len(self.pkc.files)
         self.Lbox     = self.pkc.Lbox
         self.mpart    = self.pkc.mpart # Msun/h
@@ -527,13 +533,13 @@ class SnapshotReader(Utilities,Paths):
 class HaloReader(SnapshotReader):
     """ Reader for (ROCKSTAR) halo catalog. """
     ###############################################
-    def __init__(self,sim_stem='scm1024',real=1,snap=200,logfile=None,verbose=True,read_header=True):
+    def __init__(self,sim_stem='scm1024',real=1,snap=200,logfile=None,verbose=True,read_header=True,partial_pkc=False):
 
         """Set up the halo catalogue of snapshot ``snap``: column names and types of the hlist and value-added
         tables, the smoothing scales, the run's ``scales.txt`` and default mass limits; with ``read_header`` the
-        snapshot header is read too.
+        snapshot header is read too. ``partial_pkc=True`` opens a .pkc snapshot that holds only some subsamples (archive).
         """
-        SnapshotReader.__init__(self,sim_stem=sim_stem,real=real,snap=snap,logfile=logfile,verbose=verbose,read_header=read_header)
+        SnapshotReader.__init__(self,sim_stem=sim_stem,real=real,snap=snap,logfile=logfile,verbose=verbose,read_header=read_header,partial_pkc=partial_pkc)
 
         self.halocat_stem = self.sim_stem + '/r'+str(self.real)+'/' + 'out_' + str(self.snap)        
 

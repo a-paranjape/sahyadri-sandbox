@@ -166,6 +166,7 @@ What each stage skips on a rerun, and so what to remove to force it again:
 | fits | a table whose `compressed/out_<snap>_<table>.fits.gz` exists | delete that file (or run `compress_halo_outputs.py ... --overwrite` by hand) | `FITS_DELETE_ASCII=1` removes `.trees`/`.vahc` after a verified write, so the FITS cannot be remade without rerunning ctrees/vahc |
 | parquet | a `.parquet` whose recorded FITS size and mtime still match | delete the file, or `manager.py postprocess <run> parquet` | files without a FITS source are removed by the stage itself |
 | verify | caches `pkc_check` passes in `<state>/pkc_check_cache.json` by name, size, mtime | rerun after fixing the files | a wrong cache entry cannot arise from a changed file |
+| reading an archived run | the archive holds only the kept particles (full snapshots at `KEEP_FULL_Z`, `KEEP_SUBSAMPLE_PCT` of the rest) | `PkcSnapshot(prefix, partial=True)` or `HaloReader(..., partial_pkc=True)`; strict by default so that scratch data cannot be read incomplete (`docs/reading_pkc.md`) |
 | archive | files already copied and checked (same size and mtime) | nothing | a *read-only* archive file that differs from the source stops with "exists read-only in the archive and differs": never overwritten without the user's approval and a deliberate unlock |
 
 Directories and files that cause or hide errors, and what to do with them:
