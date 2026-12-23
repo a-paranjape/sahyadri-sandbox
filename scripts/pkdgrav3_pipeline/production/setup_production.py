@@ -136,6 +136,8 @@ SIDM_CHK_BPP = 64
 SIDM_DEFAULTS = dict(kappa=0.04, max_grav_steps=16, neighbors=32, pmax=0.1)
 NODE_CORES = dict(swarm=64, pride=20, leap=32, pegasus=32)   # cores per node, for whole-node SIDM simulations
 NODE_MEM_GB = dict(swarm=480, pride=240, leap=175, pegasus=480)
+SITE_MAX_CPUS = dict(swarm=310, leap=340)   # running cores per user (PBS max_run_res): a job cannot exceed it
+SIDM_MEM_MARGIN = 1.2   # memory asked for / estimate (the estimate's 80 B/particle is above the measured 69)
 
 
 def fmt_num(x):
@@ -652,7 +654,7 @@ def main():
         if a.pkd_io_root is None:
             if not S.get('pkd_sidm'):
                 sys.exit('--sidm: no SIDM install known on %s (SITES pkd_sidm); give --pkd-io-root' % a.site)
-            a.pkd_io_root = S['pkd_sidm']
+            a.pkd_io_root = S['pkd_sidm'].format(user=os.environ.get('USER', 'shadab'))
         if not a.sidm_int_pos:
             a.no_int_pos = True
     elif a.sidm_w is not None:
@@ -737,11 +739,16 @@ def setup_cosmo(a, cosmo):
         if a.site == 'pawna' and peak_gb * 1.05 > 700:
             sys.exit('SIDM at %d^3 needs ~%.0f GB: more than one pawna node' % (N, peak_gb))
         if a.site != 'pawna' and not a.sim_nodes and not a.sim_gpu:
-            # whole nodes as soon as one node (with a 1.25 margin) cannot hold the simulation
+            # whole nodes as soon as one node cannot hold SIDM_MEM_MARGIN x the estimate
             cap = NODE_MEM_GB.get(a.site, 480)
-            nodes = max(res['SIM'][3], int(np.ceil(1.25 * peak_gb / cap)))
+            nodes = max(res['SIM'][3], int(np.ceil(SIDM_MEM_MARGIN * peak_gb / cap)))
             mem = int(min(cap, max(100, int(res['SIM'][1][:-2]), 1.5 * peak_gb / nodes)))
             ncpu = NODE_CORES.get(a.site, res['SIM'][0]) if nodes > 1 else res['SIM'][0]
+            if a.site in SITE_MAX_CPUS and nodes * ncpu > SITE_MAX_CPUS[a.site]:
+                ncpu = SITE_MAX_CPUS[a.site] // nodes // 2 * 2   # 2 MPI ranks per node: an even count
+                if ncpu < 8:
+                    sys.exit('SIDM at %d^3: %d nodes do not fit in the %d cores a user may run on %s'
+                             % (N, nodes, SITE_MAX_CPUS[a.site], a.site))
             res['SIM'] = (ncpu, '%dgb' % mem, res['SIM'][2], nodes)
     if a.sim_gpu and not a.sim_nodes:
         # the fewest GPU nodes (~370 GB usable each) holding 1.25 x the peak: 1 up to ~1520^3, 2 to ~1920^3, 3 at 2048^3
