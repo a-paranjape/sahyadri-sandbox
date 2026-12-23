@@ -27,8 +27,9 @@
 #             sidm=1 (SIDM run: (sigma/m)_0 in cm^2/g; run name <cosmo><N>_sidm1, pkdgrav3 from the site's SIDM install,
 #                    install_sidm.sh; the same realisation as a CDM run has the same seed: identical initial conditions)
 #             sidm_w=100 (velocity scale w [km/s] of sigma/m = sigma0 / (1 + v^2/w^2)^2; name ..._sidm10w100)
-#             sidm_kappa=0.04 sidm_pmax=0.1 sidm_seed=N sidm_neighbors=32 sidm_max_grav_steps=16 sidm_int_pos=1
-#                    (SIDM parameters; defaults as given; sidm_int_pos: bMemIntegerPosition, not tested with SIDM yet)
+#             sidm_kappa=0.04 sidm_pmax=0.1 sidm_seed=N sidm_neighbors=32 sidm_max_grav_steps=16
+#                    (SIDM parameters; defaults as given)
+#             int_pos=0 (positions as doubles instead of bMemIntegerPosition; CDM and SIDM)
 #             pkd_par="dEta = 0.2; nReplicas = 1" (extra pkdgrav3 parameters, appended to p.par; quote with spaces)
 #             pkd=DIR (another pkdgrav3 install, PKD_IO_ROOT)
 #             dprof=1 (stage dprof, individual halo profiles, after vahc; default 1 for SIDM runs, 0 for CDM)

@@ -138,12 +138,14 @@ def seed_of(r):
 # SIDM (self-interacting dark matter; pkdgrav3 branch sidm of github.com/shadaba/pkdgrav3, tests/sidm/WORKLOG.md).
 # A run with --sidm is named <cosmo><N>_sidm<sigma>[w<w>] (e.g. default2048_sidm1, default2048_sidm10w100): its CDM
 # twin <cosmo><N> with the same realisation has the same seed, hence the same initial conditions and particle IDs.
-# Memory: the SIDM particle carries 48 B of SIDM fields, 12 B acceleration (bSIDMSyncVel), 4 B density, 4 B ball,
-# x 1.1 (dExtraStore) ~ 75 B; measured SIDM - CDM 69 B/particle at 256^3 (without bSIDMSyncVel). SIDM_BPP below.
-# Checkpoints carry the SIDM fields too (SIDM_CHK_BPP). Integer positions (bMemIntegerPosition) are not tested with
-# SIDM yet: SIDM runs use doubles unless --sidm-int-pos.
-SIDM_BPP = 80
-SIDM_CHK_BPP = 64
+# Memory: the SIDM particle carries 40 B of SIDM fields, 12 B acceleration (bSIDMSyncVel), 4 B density, 4 B ball:
+# 96 B against CDM's 36 B (pkdgrav3 "Particles:" log line, both with integer positions, sidm 3728a1df); x 1.1
+# (dExtraStore) = 66 B, + 6 B for the larger cache and domain buffers: SIDM_BPP. Tree nodes are the same (160 B).
+# Checkpoints are the particle records (2 x 2.1e6 particles: CDM 145 MB, SIDM 481 MB with the old 120 B): +60 B.
+# Integer positions as for CDM (tests/sidm WORKLOG 2026-12-23: Test 1 bitwise identical; 128^3 P(k) 5.9e-5 from
+# doubles, cores within run-to-run scatter, 5% faster); --no-int-pos for doubles.
+SIDM_BPP = 72
+SIDM_CHK_BPP = 60
 SIDM_DEFAULTS = dict(kappa=0.04, max_grav_steps=16, neighbors=32, pmax=0.1)
 NODE_CORES = dict(swarm=64, pride=20, leap=32, pegasus=32)   # cores per node, for whole-node SIDM simulations
 NODE_MEM_GB = dict(swarm=480, pride=240, leap=175, pegasus=480)
@@ -650,8 +652,6 @@ def main():
     ap.add_argument('--sidm-pmax', type=float, default=SIDM_DEFAULTS['pmax'],
                     help='dSIDMMaxPairProb: bound on the pair scattering probability (sub-steps split into passes)')
     ap.add_argument('--sidm-seed', type=int, default=None, help='iSIDMSeed (default: the initial-condition seed)')
-    ap.add_argument('--sidm-int-pos', action='store_true',
-                    help='SIDM with bMemIntegerPosition (not tested yet; default for SIDM runs: doubles)')
     ap.add_argument('--pkd-par', default='', metavar="'NAME = VALUE; ...'",
                     help='extra pkdgrav3 parameters appended to p.par (they override the lines above them)')
     ap.add_argument('--dprof', type=int, choices=(0, 1), default=None,
@@ -669,8 +669,6 @@ def main():
             if not S.get('pkd_sidm'):
                 sys.exit('--sidm: no SIDM install known on %s (SITES pkd_sidm); give --pkd-io-root' % a.site)
             a.pkd_io_root = S['pkd_sidm'].format(user=os.environ.get('USER', 'shadab'))
-        if not a.sidm_int_pos:
-            a.no_int_pos = True
     elif a.sidm_w is not None:
         sys.exit('--sidm-w needs --sidm')
     parse_pkd_par(a.pkd_par)   # exits on a malformed list

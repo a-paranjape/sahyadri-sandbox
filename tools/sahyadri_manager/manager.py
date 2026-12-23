@@ -1645,8 +1645,8 @@ class Manager:
                         ('dprof', '--dprof')):
             if k in o:
                 args += [flag, str(o[k])]
-        if str(o.get('sidm_int_pos', '0')).lower() in ('1', 'true', 'yes'):
-            args += ['--sidm-int-pos']
+        if str(o.get('int_pos', '1')).lower() in ('0', 'false', 'no'):
+            args += ['--no-int-pos']
         if str(o.get('gpu', '0')).lower() in ('1', 'true', 'yes'):
             args += ['--sim-gpu']          # pegasus GPU nodes (3 nodes by default from 2048^3)
         if remote:
