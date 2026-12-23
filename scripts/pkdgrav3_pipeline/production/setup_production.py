@@ -742,7 +742,7 @@ def setup_cosmo(a, cosmo):
             # whole nodes as soon as one node cannot hold SIDM_MEM_MARGIN x the estimate
             cap = NODE_MEM_GB.get(a.site, 480)
             nodes = max(res['SIM'][3], int(np.ceil(SIDM_MEM_MARGIN * peak_gb / cap)))
-            mem = int(min(cap, max(100, int(res['SIM'][1][:-2]), 1.5 * peak_gb / nodes)))
+            mem = int(min(cap, max(int(res['SIM'][1][:-2]), 1.5 * peak_gb / nodes)))
             ncpu = NODE_CORES.get(a.site, res['SIM'][0]) if nodes > 1 else res['SIM'][0]
             if a.site in SITE_MAX_CPUS and nodes * ncpu > SITE_MAX_CPUS[a.site]:
                 ncpu = SITE_MAX_CPUS[a.site] // nodes // 2 * 2   # 2 MPI ranks per node: an even count
