@@ -147,7 +147,54 @@ Things not to do: delete or move scratch data by hand, `qdel` jobs of a running 
 manager (CLAUDE.md: jobs only through PBS and the manager's submit scripts), change the install's branch (it stays
 on `run-manager`), or approve a purge before the archive check passes.
 
-## 6. After a run finishes
+## 6. When files must be cleaned or recreated to clear an error
+
+Acknowledging or retrying only helps if the files the stage looks at are right. Stages skip work that looks done, so a
+bad file left in place makes the retry fail again or silently keep wrong data. Rule: **look first, move aside rather than
+delete when in doubt, and ask the user before deleting anything** (CLAUDE.md; this includes `.trash` purges,
+`lost_after_chk*`, `*.left.*` and node leftovers). The manager never deletes on its own except what the page's own
+buttons do after a typed confirmation.
+
+What each stage skips on a rerun, and so what to remove to force it again:
+
+| Stage | Skips | To redo | Notes |
+|---|---|---|---|
+| sim | restarts from the newest *complete* checkpoint (checked by `chk_complete.py`) | nothing to remove | incomplete checkpoints are ignored; outputs after the checkpoint are moved to `lost_after_chk<K>.<job>/` automatically |
+| rockstar | a batch continues after its newest finished snapshot `m` (needs `out_A..out_<m-1>.list` and a whole `halos_<m>` set) | to redo snapshots, remove their `out_<n>.list` and `halos_<n>.*.bin` (snapshots the manager flags `rs_redo` after a restart rewrote outputs are rerun by it) and `retry` | after a node hang the finished snapshots are on the node's `/var/tmp`: *Rescue leftovers* (below) copies them to the halo directory first |
+| ctrees | nothing: reruns the whole stage | remove nothing; it rewrites `out_<snap>.trees`, `hlists` | it deletes the Rockstar outputs when done, so a ctrees rerun after that needs them again |
+| vahc | a snapshot whose `.vahc`, `.tens` (and `.vpot`) exist | remove those files for the snapshots, or set `PP_OVERWRITE=1` in `run.conf` (then `reload-conf` and `retry`): all are recomputed, the old ones copied to `halos/.../vahc_prev/`; `PP_SNAPS="0,5-10"` limits it | files are written via `.part` and renamed, so a killed job leaves no truncated output; a wrong output (made from the wrong snapshot files) is kept unless removed |
+| fits | a table whose `compressed/out_<snap>_<table>.fits.gz` exists | delete that file (or run `compress_halo_outputs.py ... --overwrite` by hand) | `FITS_DELETE_ASCII=1` removes `.trees`/`.vahc` after a verified write, so the FITS cannot be remade without rerunning ctrees/vahc |
+| parquet | a `.parquet` whose recorded FITS size and mtime still match | delete the file, or `manager.py postprocess <run> parquet` | files without a FITS source are removed by the stage itself |
+| verify | caches `pkc_check` passes in `<state>/pkc_check_cache.json` by name, size, mtime | rerun after fixing the files | a wrong cache entry cannot arise from a changed file |
+| archive | files already copied and checked (same size and mtime) | nothing | a *read-only* archive file that differs from the source stops with "exists read-only in the archive and differs": never overwritten without the user's approval and a deliberate unlock |
+
+Directories and files that cause or hide errors, and what to do with them:
+
+| Where | What it is | Do |
+|---|---|---|
+| `<sim>/lost_after_chk<K>.<job>/` | outputs of a rewound run (after a restart from checkpoint K); ignored by readers | keep until the run is verified; deleting needs the user's approval |
+| `<sim>/compressed.lost_<why>/` (e.g. `compressed.lost_powercut_20261119`) | a copy of outputs lost in an incident, kept by hand | readers ignore it since 23 Dec (r6 vahc failed with "several .pkc snapshots for step 00124" before); no need to delete, but any other copy of a snapshot inside the run directory *outside* `lost_*` makes the reader refuse |
+| node `/var/tmp/shadab_*` (staging, `shadab_rockstar_<job>`) | leftovers of killed jobs, can be hundreds of GB and hold the only copy of finished snapshots | Nodes card: *Rescue leftovers* (copies finished Rockstar snapshots back, then removes; keeps anything in use or unknown), or the leftover's own *delete* button (type the directory name); CLI: `manager.py act rescue_leftovers host=<node> confirm=<node>` and `act delete_leftover host=<node> dir=<dir> confirm=<dir>` |
+| `<stage>.left.<job>` on the node | a stage set aside by the next job because an earlier job left it | may hold outputs never drained: look (`ls`, sizes) before deleting |
+| `<sim>/snap.<step>.*` that are not planned outputs | written by a wall-time or STOP exit | ignored by the pipeline (the job log says "not used") |
+| `<run>/STOP` | a stop request for pkdgrav3 (maintenance); pkdgrav3 deletes it | if a restart exits at once, check that no old `STOP` is there |
+| `<SCRATCH>/.trash/<run>_<time>/` | data moved to trash with *approve trash* | *undo trash* restores it; purge only with the user's approval after the archive check |
+| `~/.sahyadri_mgr/planned_runs.txt` lines in error | not files: kept in memory | restart the manager, or change the line |
+| `<state>/manager.json` entries (`failed`, `acked`, `scheduled`) | the manager's memory of a run | change with actions; edit by hand only with the manager stopped |
+
+Typical sequences:
+
+1. *vahc output wrong for some snapshots* (e.g. made from the wrong files): fix the cause, move the bad
+   `out_<snap>.vahc/.tens` aside (or `PP_SNAPS` + `PP_OVERWRITE=1`), `manager.py retry <run>`; then FITS and Parquet for
+   those snapshots are stale too: delete their `compressed/out_<snap>_vahc.fits.gz`, `_tens`, `_basic` and the matching
+   `parquet/` files and run `postprocess <run> all` or retry the chain (ask first: these are kept data).
+2. *Rockstar batch keeps failing after a node hang*: *Rescue leftovers* on the node, then `retry`.
+3. *Disk full on scratch*: do not delete run data to make room; close the queue (`manager.py queue <site> <queue>
+   closed`), wait for finished runs to be archived and approved for purge, or ask the user.
+4. *A restart refuses to run*: `ls <sim>/checkpoints`, check `chk_complete.py <sim>/checkpoints`; an incomplete
+   newest checkpoint is skipped automatically, so a refusal usually means none is complete: do not delete the others.
+
+## 7. After a run finishes
 
 1. `verify` passes (all checks), then the archive copies and checks the kept data automatically.
 2. `manager.py status --all` shows `archived`; check the run's card for the archive result.
@@ -155,7 +202,7 @@ on `run-manager`), or approve a purge before the archive check passes.
    need the user's approval.
 4. Data for the website: `docs/web_release.md`.
 
-## 7. Known open items (23 Dec 2026)
+## 8. Known open items (23 Dec 2026)
 
 * pawna cannot reach `pegasus.iucaa.in` port 22 (the manager's connections to pegasus fail; pegasus r2 restart, r11,
   r63, swarajit-pegasus r40 and plan lines r50-r69 wait for it); the same host answers from a laptop.
