@@ -133,5 +133,6 @@ Generated from the docstrings of the Python modules and the header comments of t
 
 | Module | Summary |
 |---|---|
+| [`check_site_copies.py`](scripts/web_release/check_site_copies.md) | Check (or refresh) the copy of pkcreader.py that the website serves. |
 | [`publish_to_sahyadri.py`](scripts/web_release/publish_to_sahyadri.md) | Prepare and send Sahyadri data (parquet halo catalogs, 1 % .pkc subsample) from the pawna archive to the Sahyadri web server. Standard library only. Run on pawna. |
 

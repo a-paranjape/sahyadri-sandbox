@@ -131,6 +131,7 @@ DEFAULT_CFG = dict(runs=[], heartbeat_s=1800, max_rockstar=1, lost_grace_s=180, 
                    # budget_check_min minutes (0 = only when a job is submitted or on the page's "read now")
                    budget_check_min=30,
                    rs_auto_retry=1,     # a failed Rockstar batch is resubmitted this many times by itself (see ZERO_OK)
+                   wall_auto_retry=3,   # a vahc job stopped at its wall time is resubmitted this many times per run (it resumes)
                    # before a failed Rockstar batch is resubmitted, its finished snapshots are copied from the
                    # node's local disk to the halo directory (rs_salvage.py on the site's head/login node, not on
                    # the node: its NFS client may be what hung), so the rerun continues; 0 = off
@@ -3106,6 +3107,19 @@ class Manager:
                                             'finished snapshot' % (j.get('first'), tried.count(key),
                                                                   int(self.cfg.get('rs_auto_retry', 1))))
                     run.note('rockstar job %s failed (rc %s); resubmitting automatically (rs_auto_retry)' % (j['job'], j.get('rc')))
+                    run.save()
+                    return 0
+                # a vahc job killed at its wall time (SIGTERM, rc 143, ran the whole request): the stage skips the
+                # snapshots whose outputs exist, so a new job continues where it stopped. Counted per run.
+                if (j['stage'] == 'vahc' and j.get('rc') == 143 and j.get('start') and j.get('end')
+                        and j['end'] - j['start'] >= 0.97 * self.stage_wall_s(run, 'vahc')
+                        and run.ms.get('wall_retries', 0) < int(self.cfg.get('wall_auto_retry', 3))):
+                    run.ms['wall_retries'] = run.ms.get('wall_retries', 0) + 1
+                    run.ms['failed'].update(auto_retry=True, msg='vahc job stopped at its wall time; resubmitted '
+                                            'automatically (%d of wall_auto_retry %d), it continues with the snapshots '
+                                            'without outputs' % (run.ms['wall_retries'], int(self.cfg.get('wall_auto_retry', 3))))
+                    run.note('vahc job %s stopped at its wall time (rc 143); resubmitting automatically (wall_auto_retry)'
+                             % j['job'])
                     run.save()
                     return 0
                 run.note('%s job %s failed (rc %s); automation stopped' % (j['stage'], j['job'], j.get('rc')))
