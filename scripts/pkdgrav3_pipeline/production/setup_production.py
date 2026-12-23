@@ -88,6 +88,33 @@ def reals_of(s):
     return out
 
 
+def sidm_par_lines(a, seed):
+    """p.par lines of an SIDM run (empty for CDM). The SIDM seed defaults to the initial-condition seed."""
+    if a.sidm is None:
+        return []
+    return [
+        '',
+        '# SIDM: elastic isotropic scattering, Monte Carlo with exact 32-nearest-neighbour pairs (pkdgrav3 branch sidm)',
+        'bDoSIDM            = True',
+        'dSIDMCrossSection  = %g        # (sigma/m)_0 [cm^2/g]' % a.sidm,
+        'dSIDMVelScale      = %g        # w [km/s]; 0: constant sigma/m' % (a.sidm_w or 0.0),
+        'dSIDMTimestepKappa = %g' % a.sidm_kappa,
+        'dSIDMMaxGravSteps  = %g' % a.sidm_max_grav_steps,
+        'nSIDMNeighbors     = %d' % a.sidm_neighbors,
+        'dSIDMMaxPairProb   = %g        # bound on the pair probability (sub-steps above it are split into passes)' % a.sidm_pmax,
+        'iSIDMSeed          = %d' % (a.sidm_seed if a.sidm_seed is not None else seed),
+    ]
+
+
+def model_block(a, seed):
+    """run.conf lines describing the dark-matter model (informational; the parameters are in p.par)."""
+    if a.sidm is None:
+        return '\n# dark matter: CDM\nDM_MODEL=cdm'
+    return ('\n# dark matter: SIDM (parameters in p.par; pkdgrav3 from PKD_IO_ROOT, the SIDM install)\n'
+            'DM_MODEL=sidm; SIDM_SIGMA=%g; SIDM_W=%g; SIDM_SEED=%d   # sigma/m [cm^2/g], w [km/s] (0: constant), iSIDMSeed'
+            % (a.sidm, a.sidm_w or 0.0, a.sidm_seed if a.sidm_seed is not None else seed))
+
+
 def seed_of(r):
     """Initial-condition seed of realisation ``r`` from ``config/sims/seeds.txt`` (exits if missing)."""
     for line in open(os.path.join(SANDBOX, 'config', 'sims', 'seeds.txt')):
@@ -95,6 +122,46 @@ def seed_of(r):
         if len(f) >= 2 and int(f[0]) == r:
             return int(f[1])
     sys.exit('no seed for realisation %d in config/sims/seeds.txt' % r)
+
+
+# SIDM (self-interacting dark matter; pkdgrav3 branch sidm of github.com/shadaba/pkdgrav3, tests/sidm/WORKLOG.md).
+# A run with --sidm is named <cosmo><N>_sidm<sigma>[w<w>] (e.g. default2048_sidm1, default2048_sidm10w100): its CDM
+# twin <cosmo><N> with the same realisation has the same seed, hence the same initial conditions and particle IDs.
+# Memory: the SIDM particle carries 48 B of SIDM fields, 12 B acceleration (bSIDMSyncVel), 4 B density, 4 B ball,
+# x 1.1 (dExtraStore) ~ 75 B; measured SIDM - CDM 69 B/particle at 256^3 (without bSIDMSyncVel). SIDM_BPP below.
+# Checkpoints carry the SIDM fields too (SIDM_CHK_BPP). Integer positions (bMemIntegerPosition) are not tested with
+# SIDM yet: SIDM runs use doubles unless --sidm-int-pos.
+SIDM_BPP = 80
+SIDM_CHK_BPP = 64
+SIDM_DEFAULTS = dict(kappa=0.04, max_grav_steps=16, neighbors=32, pmax=0.1)
+NODE_CORES = dict(swarm=64, pride=20, leap=32, pegasus=32)   # cores per node, for whole-node SIDM simulations
+NODE_MEM_GB = dict(swarm=480, pride=240, leap=175, pegasus=480)
+
+
+def fmt_num(x):
+    """1 -> '1', 0.5 -> '0p5', 1e5 -> '1e05' (run names)."""
+    return ('%g' % x).replace('.', 'p').replace('+', '')
+
+
+def model_tag(sidm, sidm_w=None):
+    """Run-name suffix of the dark-matter model: '' (CDM), '_sidm1', '_sidm10w100' (sigma/m [cm^2/g], w [km/s])."""
+    if sidm is None:
+        return ''
+    return '_sidm%s%s' % (fmt_num(sidm), 'w%s' % fmt_num(sidm_w) if sidm_w else '')
+
+
+def parse_pkd_par(text):
+    """--pkd-par 'name = value; name2 = value2' -> ['name = value', ...] (pkdgrav3 parameter lines appended to p.par)."""
+    out = []
+    for item in (text or '').split(';'):
+        item = item.strip()
+        if not item:
+            continue
+        k, eq, v = item.partition('=')
+        if not eq or not k.strip().isidentifier():
+            sys.exit('--pkd-par: "%s" is not "name = value"' % item)
+        out.append('%-15s = %s' % (k.strip(), v.strip()))
+    return out
 
 
 def dark_energy(c):
@@ -261,7 +328,8 @@ def resources(N):
 
 
 PEG_HOME = '{home}/sahyadri_pipeline'     # the account's home on pegasus (calam.shadab: /mnt/home/project/calam.shadab)
-# per site: defaults of --root, --archive, --codes, --pkd-io-root, --queue (installs: install_production.sh). A run of another site than pawna is archived
+# per site: defaults of --root, --archive, --codes, --pkd-io-root, --queue (installs: install_production.sh); pkd_sidm: the
+# separate pkdgrav3 install used by SIDM runs (sidm branch; install_sidm.sh), only where one exists. A run of another site than pawna is archived
 # on pawna (REMOTE_ARCHIVE=1): the manager on pawna pulls its kept files from the site's data node.
 SITES = dict(
     pawna=dict(root='/user/{user}/sahyadri_scratch', archive='/storage/{user}/sahyadri_sims',
@@ -271,7 +339,7 @@ SITES = dict(
     # swarm (TIFR): install_production.sh swarm; Lustre /user1 for everything (no staging: ~1.1 GB/s per node)
     swarm=dict(root='/user1/{user}/sahyadri_scratch', archive='/storage/shadab/sahyadri_sims',
                codes='/user1/{user}/sahyadri_pipeline/codes', pkd='/user1/{user}/sahyadri_pipeline/pkdgrav3_io',
-               queue='workq'),
+               queue='workq', pkd_sidm='/user1/{user}/sahyadri_sidm/pkdgrav3_io'),
     # pride (TIFR theory): install_production.sh pride; the same Lustre /user1 as swarm (own scratch directory);
     # Rockstar, consistent-trees and the venv are built again there (codes), pkdgrav3 for Haswell
     pride=dict(root='/user1/{user}/sahyadri_scratch_pride', archive='/storage/shadab/sahyadri_sims',
@@ -558,11 +626,38 @@ def main():
                     help='1: Rockstar in batches while the simulation runs; 0: one Rockstar job after it')
     ap.add_argument('--no-int-pos', action='store_true',
                     help='positions as doubles (48 B per particle) instead of bMemIntegerPosition (36 B, the default)')
+    ap.add_argument('--sidm', type=float, default=None, metavar='SIGMA',
+                    help='SIDM run: (sigma/m)_0 in cm^2/g (default: CDM). Uses the site\'s SIDM install (pkd_sidm) unless '
+                         '--pkd-io-root; the run is named <cosmo><N>_sidm<sigma>[w<w>]')
+    ap.add_argument('--sidm-w', type=float, default=None, metavar='W',
+                    help='SIDM velocity scale w [km/s]: sigma/m = sigma0 / (1 + v^2/w^2)^2 (default: constant sigma/m)')
+    ap.add_argument('--sidm-kappa', type=float, default=SIDM_DEFAULTS['kappa'], help='dSIDMTimestepKappa')
+    ap.add_argument('--sidm-max-grav-steps', type=float, default=SIDM_DEFAULTS['max_grav_steps'], help='dSIDMMaxGravSteps')
+    ap.add_argument('--sidm-neighbors', type=int, default=SIDM_DEFAULTS['neighbors'], help='nSIDMNeighbors')
+    ap.add_argument('--sidm-pmax', type=float, default=SIDM_DEFAULTS['pmax'],
+                    help='dSIDMMaxPairProb: bound on the pair scattering probability (sub-steps split into passes)')
+    ap.add_argument('--sidm-seed', type=int, default=None, help='iSIDMSeed (default: the initial-condition seed)')
+    ap.add_argument('--sidm-int-pos', action='store_true',
+                    help='SIDM with bMemIntegerPosition (not tested yet; default for SIDM runs: doubles)')
+    ap.add_argument('--pkd-par', default='', metavar="'NAME = VALUE; ...'",
+                    help='extra pkdgrav3 parameters appended to p.par (they override the lines above them)')
     ap.add_argument('--force', action='store_true', help='overwrite existing configuration files')
     ap.add_argument('--schedule', nargs='?', const=0, type=int, default=None, metavar='PRIORITY',
                     help='register with the run manager and queue the simulations (priority, default 0)')
     a = ap.parse_args()
     S = SITES[a.site]
+    if a.sidm is not None:
+        if a.sidm <= 0:
+            sys.exit('--sidm: sigma/m must be > 0 (CDM: leave --sidm out)')
+        if a.pkd_io_root is None:
+            if not S.get('pkd_sidm'):
+                sys.exit('--sidm: no SIDM install known on %s (SITES pkd_sidm); give --pkd-io-root' % a.site)
+            a.pkd_io_root = S['pkd_sidm']
+        if not a.sidm_int_pos:
+            a.no_int_pos = True
+    elif a.sidm_w is not None:
+        sys.exit('--sidm-w needs --sidm')
+    parse_pkd_par(a.pkd_par)   # exits on a malformed list
     if a.check_interval is None:
         a.check_interval = 250 if a.site == 'pawna' else 100
     user = os.environ.get('USER', 'shadab')
@@ -609,7 +704,7 @@ def setup_cosmo(a, cosmo):
     c = read_cosmo(a.cosmo)
     L, N = a.L, a.N
     sim = 'Sahyadri_L%sN%d' % (fmt_l(L), N)
-    cname = '%s%d' % (a.cosmo, N)
+    cname = '%s%d%s' % (a.cosmo, N, model_tag(a.sidm, a.sidm_w))
     stem = '%s/%s' % (sim, cname)
     om, ok = float(c['OMEGA_M']), float(c.get('OMEGA_K', 0))
     ol = 1.0 - om - ok          # dark energy: Lambda, or (w0, wa) fluid with the same density today
@@ -637,6 +732,17 @@ def setup_cosmo(a, cosmo):
     # particle and 160 B per tree node -> ~650 GiB (0.78 x); 512^3 test (pawna node3, 64 threads, /usr/bin/time):
     # peak RSS 25.0 -> 22.3 GiB, P(k) within 1e-3 up to k = 4 h/Mpc and halo mass function within 0.3 % (24 Nov 2026)
     peak_gb = 830 * 1.0737 * (N / 2048.) ** 3 * (1.0 if a.no_int_pos else 0.78)
+    if a.sidm is not None:
+        peak_gb += SIDM_BPP * float(N) ** 3 / 1e9
+        if a.site == 'pawna' and peak_gb * 1.05 > 700:
+            sys.exit('SIDM at %d^3 needs ~%.0f GB: more than one pawna node' % (N, peak_gb))
+        if a.site != 'pawna' and not a.sim_nodes and not a.sim_gpu:
+            # whole nodes as soon as one node (with a 1.25 margin) cannot hold the simulation
+            cap = NODE_MEM_GB.get(a.site, 480)
+            nodes = max(res['SIM'][3], int(np.ceil(1.25 * peak_gb / cap)))
+            mem = int(min(cap, max(100, int(res['SIM'][1][:-2]), 1.5 * peak_gb / nodes)))
+            ncpu = NODE_CORES.get(a.site, res['SIM'][0]) if nodes > 1 else res['SIM'][0]
+            res['SIM'] = (ncpu, '%dgb' % mem, res['SIM'][2], nodes)
     if a.sim_gpu and not a.sim_nodes:
         # the fewest GPU nodes (~370 GB usable each) holding 1.25 x the peak: 1 up to ~1520^3, 2 to ~1920^3, 3 at 2048^3
         # (integer positions; doubles: 1 up to ~1400^3, 2 to ~1760^3, 3 to ~2020^3, 4 at 2048^3)
@@ -764,7 +870,9 @@ def setup_cosmo(a, cosmo):
             'achSimName      = "%s"' % name,
             'achSimSet       = "Sahyadri"',
             'achSimComment   = "%s"' % c.get('COMMENT', a.cosmo),
-        ]) + '\n'
+        ] + sidm_par_lines(a, seed) + ([
+            '',
+            '# extra parameters (--pkd-par)'] + parse_pkd_par(a.pkd_par) if a.pkd_par.strip() else [])) + '\n'
         write(os.path.join(sdir, 'p.par'), par, a.force)
         with open(os.path.join(sdir, 'output_steps.txt'), 'w') as f:
             f.write('# step  a  z  (planned outputs; Rockstar snapshot number = line number - 1)\n')
@@ -882,12 +990,13 @@ FITS_DELETE_ASCII=0     # keep 0 with the manager: verify reads the .vahc/.tens/
 # Parquet copy of the FITS tables and trees (stage parquet after fits: <halo dir>/parquet/, same names; archived and
 # verified like the FITS). 0: no Parquet (stage skipped, nothing archived; the directory can then be deleted)
 PARQUET=1
-%(potstats)s''' % dict(name=name, now=now, sandbox=SANDBOX, pkd=a.pkd_io_root, codes=a.codes, root=a.root, sdir=sdir, hdir=hdir,
+%(model)s
+%(potstats)s''' % dict(model=model_block(a, seed), name=name, now=now, sandbox=SANDBOX, pkd=a.pkd_io_root, codes=a.codes, root=a.root, sdir=sdir, hdir=hdir,
            archive=a.archive, keepz=a.keep_full_z, keeppct=a.keep_pct,
            stem=stem, r=r, N=N, L='%g' % L, nout=len(a_out), sub=SUBSAMPLES,
            sim_n=R['SIM'][0], sim_m=R['SIM'][1], sim_w=R['SIM'][2], rs_n=R['RS'][0], rs_m=R['RS'][1], rs_w=R['RS'][2], rs_nodes=(R['RS'][3] if len(R['RS']) > 3 else 1),
            ct_n=R['CT'][0], ct_m=R['CT'][1], ct_w=R['CT'][2], pp_n=R['PP'][0], pp_m=R['PP'][1], pp_w=R['PP'][2],
-           site_block=site_block(a, R), rs_local=1 if a.site == 'pawna' else 0, margin=margin, chk_int=a.check_interval, chk_bpp=48 if a.no_int_pos else 36, rs_batch=a.rs_batch, fi_n=R['FITS'][0], fi_m=R['FITS'][1], fi_w=R['FITS'][2], vf_n=verify_resources(N, a.site, a.queue)[0], vf_m=verify_resources(N, a.site, a.queue)[1], vf_w=verify_resources(N, a.site, a.queue)[2], vf_p=verify_resources(N, a.site, a.queue)[3], pq_n=parquet_resources(N)[0], pq_m=parquet_resources(N)[1],
+           site_block=site_block(a, R), rs_local=1 if a.site == 'pawna' else 0, margin=margin, chk_int=a.check_interval, chk_bpp=(48 if a.no_int_pos else 36) + (SIDM_CHK_BPP if a.sidm is not None else 0), rs_batch=a.rs_batch, fi_n=R['FITS'][0], fi_m=R['FITS'][1], fi_w=R['FITS'][2], vf_n=verify_resources(N, a.site, a.queue)[0], vf_m=verify_resources(N, a.site, a.queue)[1], vf_w=verify_resources(N, a.site, a.queue)[2], vf_p=verify_resources(N, a.site, a.queue)[3], pq_n=parquet_resources(N)[0], pq_m=parquet_resources(N)[1],
            pq_w=parquet_resources(N)[2], fr=force_res, rsb=R['RS_BLOCKS'],
            rsw=R['RS_WRITERS'], ppn=R['PP_NPROC'], ppgrid=min(N, 1024), ctdiv='5' if N >= 1024 else '', potstats=potential_stats(N, L, om, len(a_out) - 1))
         write(os.path.join(sdir, 'run.conf'), conf, a.force)
