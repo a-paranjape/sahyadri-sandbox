@@ -4,6 +4,9 @@ Runs the pkdgrav3 → Rockstar → consistent-trees → vahc → FITS pipeline f
 archives the kept data to `/storage` and deletes the working copy only after you approve it. A web page shows
 the progress and has the controls.
 
+**Operating it:** how to submit every kind of run, clear errors the page has no button for, and where each topic is
+documented: [docs/manager_runbook.md](../../docs/manager_runbook.md).
+
 All files that control what the manager does (settings, plan file, queues file, per-run files): see
 [CONTROL_FILES.md](CONTROL_FILES.md).
 

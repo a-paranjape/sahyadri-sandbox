@@ -1,0 +1,164 @@
+# Run manager runbook: submitting runs, clearing errors, where things are documented
+
+For whoever operates the manager (`tools/sahyadri_manager`, branch `run-manager`, running on the pawna head node).
+It collects what the page does not make obvious. Reference for the mechanisms stays in the README; this file says
+what to do. Written 23 Dec 2026 from the code and from the incidents of 12-23 Dec 2026 (marked "seen").
+
+## 1. Where is what documented
+
+| Question | Document |
+|---|---|
+| What does the manager do, limits, queue, budgets, maintenance windows, watchdog alerts, restarts after a crash | `tools/sahyadri_manager/README.md` |
+| Which file controls what (`~/.sahyadri_mgr/*`, per-run files, templates) | `tools/sahyadri_manager/CONTROL_FILES.md` |
+| **Submitting runs of every kind, clearing errors without the page (this file)** | `docs/manager_runbook.md` |
+| All manager actions and CLI commands (exact syntax) | `python3 tools/sahyadri_manager/manager.py` (prints the module docstring); `docs/api/tools/sahyadri_manager/manager.md` |
+| The pipeline stages (sim, rockstar, ctrees, vahc, fits, parquet, verify, archive), configs, per-stage troubleshooting | `docs/pkdgrav3_pipeline_pawna.md` (sections 5, 10, 11, 13, 15-19) |
+| Plan file columns and options | header of `scripts/pkdgrav3_pipeline/production/planned_runs.txt` (copy in use: `~/.sahyadri_mgr/planned_runs.txt`) |
+| Queue states (open/drain/closed) and per-queue limits | `~/.sahyadri_mgr/queues.txt`; template `scripts/pkdgrav3_pipeline/production/queues.txt` |
+| Cosmologies and their parameters | `scripts/pkdgrav3_pipeline/production/cosmologies/*.cosmo`, `docs/cosmology_overview.md` |
+| Probe runs on pride, flock, leap, raft | `docs/handover_pride_probe_20261123.md` |
+| Halo potential tools (xcorr, ximult, vprof), data paths, rules | `docs/handover_xcorr_vprof.md` |
+| Reading `.pkc` files | `docs/reading_pkc.md` |
+| Putting data on the website and the page changes | `docs/web_release.md` |
+| Design report of the manager | `docs/reports/sim_manager.pdf` (source `.tex`) |
+| Generated API reference of all scripts | `docs/api/README.md` (`python3 tools/gen_api_docs.py`) |
+| Rules (branches, approvals, no deletion) | `CLAUDE.md` |
+
+Memory notes of the assistant sessions (`~/.claude/projects/.../memory/`) are not documentation of record.
+
+## 2. Looking at the state
+
+On pawna (`ssh pawna`; PBS tools are in `/opt/pbs/bin`, not on the PATH of a plain ssh command):
+
+```bash
+cd /user/shadab/sahyadri_prod/sahyadri-sandbox/tools/sahyadri_manager
+./start_manager.sh status               # is the manager running (screen "sahyadri_mgr")
+python3 manager.py status               # one line per unfinished run, then failures, plan errors, unreadable budgets
+python3 manager.py status --all         # every run
+tail -50 ~/.sahyadri_mgr/manager.log    # what it did (every action of a run also appears under Notes on the page)
+/opt/pbs/bin/qstat -a                   # pawna's PBS
+```
+
+Right after a start `status` says the manager is still starting; the first state is ready after about a minute.
+Everything a run did is in `<SCRATCH>/state/<stem>/r<N>/events/*.jsonl` (one file per job) and `manager.json` (the
+manager's notes, acknowledged jobs, schedule). Job logs: `<SCRATCH>/sims/<stem>/<cosmo>/r<N>/logs/`. For runs on
+another site the logs are on that site (pegasus `/data/project/hpc2502016/shadab/sahyadri_scratch`, swarm/leap/pride
+`/user1/shadab/sahyadri_scratch*`); the mirror on pawna (`~/sahyadri_mirror/<site>`) only has the events.
+
+## 3. Submitting runs
+
+### 3.1 Normal route: the plan file
+Add a line to `~/.sahyadri_mgr/planned_runs.txt` (re-read every few minutes; the page's Upcoming tab shows it):
+
+```
+# site     queue    cosmology  N     L    realisations priority [options]
+pawna      workq    default    2048  200  16-39        1
+pegasus    regular  default    2048  200  50           0        nodes=4 rs_batch=0
+```
+
+The manager runs `setup_production.py` for a line only when it is next to start (a free simulation slot on its site,
+first by priority, then line number), registers the run, queues its simulation and submits it when the limits,
+scratch space and (pegasus) budget allow. Options: `hold` (set up at once, paused), `not_before=YYYY-MM-DDTHH:MM`,
+`keep_full_z="..."`, `keep_pct=N`, `root=DIR`, `archive=DIR`, `nodes=N`, `gpu=1`, `rs_batch=0`, `rs_nodes=N`,
+`post_site=pride` (halo stages elsewhere), `rs_batch`. Full list in the plan file header. Priority: lower first.
+Removing or moving a line that has not started un-plans it; a run that started is kept.
+
+### 3.2 By kind of run
+| Kind | How |
+|---|---|
+| 2048^3, L=200 covariance run on pawna | line `pawna workq default 2048 200 <N> <prio>`; ~170 h wall (jobs of 168 h), 700 GB node memory; checkpoints and restarts are automatic |
+| another cosmology | `cosmology` column: `default`, `var_As_m`, `var_Om_p`, `var_*`, ... (files in `cosmologies/`) |
+| several realisations | `1,3` or `1-5` in the realisation column; each is its own run |
+| smaller test (64^3-512^3) | same line with the smaller N; up to 512^3 needs no approval, larger needs it (CLAUDE.md) |
+| pegasus (IUCAA) | site `pegasus`, queue `project` (project budget, 96 h) or `regular` (user budget, 48 h) or `debug` (4 h); GPU `gpu=1 nodes=2`. Needs `amgr login` for budgets (below) |
+| second accounts | sites `swarajit-pegasus`, `swarajit-swarm`, `swarajit-pride` (README, "A second account") |
+| swarm / leap | site `swarm` or `leap`, queue `workq`; halo stages on pride with `post_site=pride` |
+| a run set up by hand | `python scripts/pkdgrav3_pipeline/production/setup_production.py --cosmo default --N 512 --L 200 --real 1 [--site S] [--schedule P]`, then `manager.py add <run.conf>` (or `add pegasus:<conf there>`; `--paused` to hold). `--schedule` registers and queues in one step |
+| run only on one queue once | `manager.py queue-once <run> <queue> [project]` |
+| start at a given time | `manager.py schedule <run> --priority P --at "YYYY-MM-DD HH:MM"` |
+| submit now, ignoring the queue | page "Submit simulation", or `manager.py act submit_sim run=<run>` (add `force=1` to override the scratch-space check, `restart=1` to continue from the newest checkpoint) |
+| stop it from starting | `manager.py unschedule <run>`; pause automation of a run: `manager.py pause <run>` / `resume` |
+| change what runs at once | `manager.py limits max_sim_running=4 max_rockstar=2 ...`; close a queue: `manager.py queue <site> <queue> closed` (`drain`: running things go on, nothing new) |
+
+Run names in commands: `Sahyadri_L200N2048/default2048/r15` for pawna, `<site>:Sahyadri_L200N2048/default2048/r81`
+for other sites.
+
+## 4. Doing what the page has no button for
+
+The manager takes every action from one socket, `~/.sahyadri_mgr/gui.sock` on pawna. The page, the CLI and
+`curl` use the same call, so anything the code can do is available:
+
+```bash
+python3 manager.py act <action> run=<name> key=value ...        # any action; values are strings
+python3 manager.py retry|ack|pause|resume <run>                  # shortcuts
+python3 manager.py postprocess <run> vpot|xcorr|vprof|parquet|all
+# the same by hand:
+curl -s --unix-socket ~/.sahyadri_mgr/gui.sock -H 'X-Sahyadri: 1' -H 'Content-Type: application/json' \
+     -d '{"action":"retry","run":"swarm:Sahyadri_L200N2048/default2048/r6"}' http://localhost/api/action
+curl -s --unix-socket ~/.sahyadri_mgr/gui.sock http://localhost/api/state     # all state as JSON
+```
+
+Actions (`manager.py` docstring and `Manager.action` in `manager.py` have the exact keys):
+`add_run`, `remove_run`, `unretire`, `delete_preview`/`delete_run` (confirm by typing the run name), `pause`, `resume`,
+`reload_conf`, `schedule`, `unschedule`, `set_priority`, `submit_sim`, `retry`, `ack`, `postprocess`, `queue_once`,
+`set_queue`, `set_limits`, `set_maint`, `refresh`, `read_budgets`, `probe_nodes`, `dismiss_alert`, `plan_forget`,
+`check_trash`, `trash_info`, `approve_trash`, `undo_trash`, `approve_purge`, `delete_leftover`, `rescue_leftovers`.
+Deleting scratch data (`approve_trash`, `approve_purge`, `delete_run`) needs the user's approval (CLAUDE.md).
+
+Restarting the manager is safe: state is in files and it catches up. `start_manager.sh stop` then `start`. A restart also
+clears what the manager keeps only in memory (plan lines in error, the "back after shutdown" detection of a site; the
+latter takes about 4 minutes, and a retry refused with "maintenance ... in progress" works after that). Jobs are not
+touched. Do not edit `manager.json` of a run while the manager runs; stop it first, or use an action.
+
+## 5. Errors: what they mean and what to do
+
+First read the reason (`manager.py status`, the run's Notes, the log of the failed job). The three ways to resolve a
+failed stage:
+
+* **retry** (`manager.py retry <run>`): acknowledges the failure and submits the failed stage again, plus the stages
+  after it. Use when the cause is gone or transient. vahc, rockstar and the archive continue where they stopped.
+* **ack** (`manager.py ack <run>`): clears the red mark without submitting anything. Use for a failure that does not
+  matter (a duplicate, a job you killed on purpose) when later stages can go on, or before doing the work by hand.
+* **postprocess** (`manager.py postprocess <run> parquet|fits|...`): runs optional stages again (only before the
+  archive; the archive is read-only afterwards).
+
+| What you see | Meaning | Do |
+|---|---|---|
+| `sim ... stopped cleanly before the last output (wall time)` | pkdgrav3 wrote a checkpoint before the PBS wall time | nothing: restarted by itself, at most `max_sim_restarts` times (higher: `manager.py limits max_sim_restarts=10`) |
+| sim failed, rc not 0 | pkdgrav3 crashed or a node problem | read `logs/sim.<run>.<job>.log` and `pbs.sim...out`; if the node was the cause, `manager.py act submit_sim run=<run> restart=1` (continues from the newest checkpoint); leap r92-r95 (seen, 27 Nov) exit 1 at start with no output and are not understood |
+| `submit sim failed (rc 255): ssh: connect to host pegasus... timed out` | the manager could not reach the pegasus login node (seen 11-23 Dec from pawna) | check `ssh calam.shadab@pegasus.iucaa.in hostname` from pawna; when it works, `retry` the run (nothing had been submitted) |
+| plan line `error ... setup_production.py on <site> failed ... Connection timed out/refused` | same cause, during set-up; errors are kept in memory and not retried until the line changes | when the site answers again: restart the manager (clears them), or edit the line |
+| `amgr login needed ... token has expired` (budgets) | the amgr token of the pegasus account expired; the manager cannot read core-hours, runs keep their last estimate | interactive: `ssh -t calam.shadab@pegasus.iucaa.in amgr login` (and `cdhar.swarajit@...` for the second account); then "read now" on the page |
+| `job vanished from PBS without an end event` | the job was deleted, lost in a node failure, or a duplicate was taken out | check `qstat`/events; if the stage did finish (`*_done` event) `ack` it; otherwise `retry` |
+| `verify` passed but no archive starts (phase `post`) | seen 22 Dec (r9): a stale acknowledged duplicate job with a higher number hid the passed verify; fixed 23 Dec | update the install (`git pull`), restart the manager; or `retry` (runs verify again, about 1.5 h) |
+| vahc killed at the wall time (rc 143, about 72 h) | long runs on pride need 2-3 jobs; vahc skips snapshots whose outputs exist | since 23 Dec resubmitted automatically (`wall_auto_retry` 3 per run); older failures: `retry` |
+| vahc: `several .pkc snapshots for step NNNNN` | a copy of the snapshot outside `compressed/` (e.g. `compressed.lost_powercut_...`) was found | fixed 23 Dec (directories with `.lost_` are ignored): make sure the post site's checkout is up to date (pride: `/user1/shadab/sahyadri_pride/sahyadri-sandbox`, branch run-manager), then `retry` |
+| rockstar batch failed | node hang, wall time | one automatic retry (`rs_auto_retry`); the finished snapshots are rescued first (`rs_salvage`); further failure: `retry` |
+| `job ... did not start: node nodeN failed its check` | memory pressure or a leftover on the node | resubmitted on another node by itself; README "Node health"; `probe_nodes` re-reads them |
+| `sim_stalled`, `drain_stalled`, `swap` alerts | watchdog (looks only, never acts) | README "Watchdog"; a hung drain may need the job to be stopped by the owner (`qdel`) and `retry`/`restart` |
+| `archive paused` or `storage not responding` | queue `pawna archive` closed, or `/storage` hangs | `manager.py queue pawna archive open`; wait for storage, it resumes by itself |
+| `maintenance of <site> ... in progress: nothing is submitted` | a window without an end (e.g. the pride/swarm cooling failure of 11 Dec) | if the site is up: wait for "is back" in the log (5-30 min after it answers), or `manager.py maint <site> clear`, then add the right window |
+| run in phase `waiting to restart` | a simulation that stopped at its wall time waits for a slot or budget | check the site queue and budget; it goes by itself |
+| `FAILED manager ... submit rockstar failed` | the manager itself could not reach the site | same as the ssh timeouts above; `retry` once reachable |
+| failed run on a remote site after the site was fixed | the failure stays marked | `retry` |
+
+Things not to do: delete or move scratch data by hand, `qdel` jobs of a running simulation without a reason (use
+`pause` for the automation, or the STOP file route of the maintenance windows), run `qsub` yourself instead of through the
+manager (CLAUDE.md: jobs only through PBS and the manager's submit scripts), change the install's branch (it stays
+on `run-manager`), or approve a purge before the archive check passes.
+
+## 6. After a run finishes
+
+1. `verify` passes (all checks), then the archive copies and checks the kept data automatically.
+2. `manager.py status --all` shows `archived`; check the run's card for the archive result.
+3. Deleting scratch data is two steps on the page ("move to trash", then "purge"), each re-checking the archive; both
+   need the user's approval.
+4. Data for the website: `docs/web_release.md`.
+
+## 7. Known open items (23 Dec 2026)
+
+* pawna cannot reach `pegasus.iucaa.in` port 22 (the manager's connections to pegasus fail; pegasus r2 restart, r11,
+  r63, swarajit-pegasus r40 and plan lines r50-r69 wait for it); the same host answers from a laptop.
+* leap r91 (phase `simulation`, no job), r92-r95 (failed 27 Nov), r96 not started.
+* pegasus r11, r63 never ran (submit failed); r2 waits for a restart.
+* swarm r6 and r7 vahc retries running on pride (resubmitted 23 Dec).
