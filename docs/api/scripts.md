@@ -219,12 +219,23 @@ in ~/miniconda3 when the account has no conda).
 Source: [install_sidm.sh](../../scripts/pkdgrav3_pipeline/install_sidm.sh)
 
 ```text
-Separate pkdgrav3 install for SIDM runs (branch sidm of github.com/shadaba/pkdgrav3), next to a production install
-made by install_production.sh. setup_production.py --sidm uses it (SITES[site]['pkd_sidm']).
-  bash install_sidm.sh swarm          -> /user1/$USER/sahyadri_sidm/pkdgrav3_io/{pkdgrav3,env,build,build_snapcomp}
-The conda environment is the production one, linked (env -> <production>/pkdgrav3_io/env), not copied or changed: the
-sidm branch builds with the same toolchain. Rerun to update: fast-forward of the clone, then the same build. The
-production install is only read.
+Separate pkdgrav3 install for SIDM runs (branch sidm of github.com/shadaba/pkdgrav3) next to a production install
+made by install_production.sh: the deploy of the sidm branch. setup_production.py --sidm uses the directory that
+SITES[site]['pkd_sidm'] names (run.conf PKD_IO_ROOT).
+  bash install_sidm.sh swarm [DIR]    DIR default /user1/$USER/sahyadri_sidm/pkdgrav3_io (work area); production
+                                      /user1/$USER/sahyadri_pipeline/pkdgrav3_sidm, next to pkdgrav3_io
+  PKD_COMMIT=<sha>   that commit of the branch, checked out detached (default: the branch head, fast-forwarded)
+  FORCE=1            rebuild DIR although runs in the site's production scratch name it (their restarts would get
+                     the new binary)
+What it does: clone (or fetch) the branch into DIR/pkdgrav3; link DIR/env to the production conda environment
+(<production>/pkdgrav3_io/env: compilers, MPI, HDF5, FFTW, Python; linked, not copied or changed); build with the
+clone's tools/pegasus/compile_pegasus.sh, the same recipe as the production pkdgrav3 (CMake Release,
+-DTARGET_ARCHITECTURE=$ARCH, the env's compilers and libraries; DIR/build/pkdgrav3, then the snapcomp tools in
+DIR/build_snapcomp); write DIR/README.txt (commit, compiler, flags) and DIR/install_sidm.<date>.log. On the login
+node, ~3 min from scratch (NJ=12). The production install is only read.
+A run uses the binary its run.conf names for all its jobs. Update: build a new directory (or this one when no run
+names it), check it with tests/sidm/swarm/verify_bitwise.pbs of the pkdgrav3 fork, then point SITES pkd_sidm at it;
+runs set up before keep theirs.
 ```
 
 ## `scripts/pkdgrav3_pipeline/job_archive.pbs`

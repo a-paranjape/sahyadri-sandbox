@@ -1398,7 +1398,7 @@ CDM one.
 |---|---|
 | Plan options | `sidm=1` ((sigma/m)_0, cm^2/g); `sidm_w=100` (w, km/s: sigma/m = sigma0 / (1 + v^2/w^2)^2); `sidm_kappa`, `sidm_pmax`, `sidm_seed`, `sidm_neighbors`, `sidm_max_grav_steps` (defaults 0.04, 0.1, the IC seed, 32, 16); `dprof=0/1`; `pkd=<install>`; `pkd_par="name = value; ..."`; `int_pos=0` (doubles). Same flags in `setup_production.py` (`--sidm`, `--sidm-w`, ...) |
 | Name and twin | `<cosmo><N>_sidm<sigma>[w<w>]`, e.g. `Sahyadri_L200N2048/default2048_sidm1/r81`. The CDM run of the same realisation (`default2048/r81`) is its twin: same seed, so the same initial conditions and particle IDs |
-| pkdgrav3 | the site's SIDM install (`SITES[site]['pkd_sidm']`): swarm `/user1/shadab/sahyadri_sidm/pkdgrav3_io` (`install_sidm.sh swarm`; sidm 650f8bd6, with the gravity fix of 25 Dec). Other sites have none yet. Do not rebuild it while an SIDM run uses it |
+| pkdgrav3 | the site's SIDM install (`SITES[site]['pkd_sidm']`, section 20.1), named in each run.conf as `PKD_IO_ROOT`: every job of the run, restarts included, uses that binary. Now swarm `/user1/shadab/sahyadri_sidm/pkdgrav3_io` (sidm 650f8bd6, with the gravity fix of 25 Dec); proposed for production `/user1/shadab/sahyadri_pipeline/pkdgrav3_sidm`. CDM runs keep the production `pkdgrav3_io` |
 | p.par | `bDoSIDM`, `dSIDMCrossSection`, `dSIDMVelScale`, `dSIDMTimestepKappa`, `dSIDMMaxGravSteps`, `nSIDMNeighbors`, `dSIDMMaxPairProb` (0.1), `iSIDMSeed`; integer positions as for CDM |
 | Memory | the CDM estimate + 56 B per particle (`SIDM_BPP`; 55.9 measured at 256^3 L200, /usr/bin/time): 2048^3 ~1.18 TB at peak, so whole nodes; one pawna node would hold SIDM up to ~1690^3 |
 | Checkpoints | 72 B per particle (`SIM_CHK_BPP`; CDM 36): 618 GB at 2048^3; the newest 2 kept (`SIM_KEEPCHK`, runs without staging too) |
@@ -1411,3 +1411,18 @@ verify (24–25 Dec); SIDM through `job_sim.pbs` on 3 nodes x 2 ranks, stopped b
 newest checkpoint, checkpoints pruned, against 2 ranks on one node (25 Dec, job 1803278 and its resume): the
 first 4-min segment ran over the 3 nodes, stopped at its wall time with exit 0, checkpointed and pruned the older
 checkpoints; the full comparison is in the WORKLOG.
+
+### 20.1 The SIDM install: a deploy of the pkdgrav3 branch `sidm`
+
+The SIDM runs use their own pkdgrav3 build, next to the production one and built the same way:
+
+| Item | |
+|---|---|
+| Where | swarm: `/user1/shadab/sahyadri_pipeline/pkdgrav3_sidm` (production, next to `pkdgrav3_io`); the work-area build `/user1/shadab/sahyadri_sidm/pkdgrav3_io` until then. Other sites: none yet (`install_sidm.sh` has only the swarm recipe; pride and pegasus would need their own `-march`) |
+| Source | github.com/shadaba/pkdgrav3, branch `sidm`, at one commit (`PKD_COMMIT`): 650f8bd6 = the sidm code of 25 Dec (SIDM, integer positions, 72-B particle, gravity fix d760d07e, start-of-run lists freed 70db032b); its README.txt records the commit |
+| Toolchain | the production conda environment, linked (`env -> /user1/shadab/sahyadri_pipeline/pkdgrav3_io/env`): the same gcc (15.3), MPI, HDF5, FFTW and Python as the production pkdgrav3; nothing in it is changed |
+| Build | `tools/pegasus/compile_pegasus.sh` of the clone, as for the production pkdgrav3: CMake Release, `-DTARGET_ARCHITECTURE=icelake-server`, the env's compilers and libraries -> `build/pkdgrav3`; then the snapcomp tools (`build_snapcomp/pkc_check`, `pkc_to_gadget`, `snapcomp_test`). Logs `build*.log`, `install_sidm.<date>.log` |
+| Command | on the swarm login node (~3 min from scratch): `cd /user1/shadab/sahyadri_pipeline/sahyadri-sandbox && PKD_COMMIT=650f8bd6 bash scripts/pkdgrav3_pipeline/install_sidm.sh swarm /user1/shadab/sahyadri_pipeline/pkdgrav3_sidm` |
+| Check | before any run uses a build: `qsub -v PKD=<dir>/build/pkdgrav3,NAME=<name>,REF=<Test 5 reference run>,SRC=<dir>/pkdgrav3 tests/sidm/swarm/verify_bitwise.pbs` (pkdgrav3 fork; 16 cores, ~20 min): Test 1 on 1, 2 and 4 ranks bitwise identical to each other and to the reference of 23 Dec, Test 5 (128^3) snapshot and SIDM lines bitwise identical to the reference run |
+| Switch | `SITES['swarm']['pkd_sidm']` in `setup_production.py` (run-manager), then deploy as in 15.5; runs set up before keep the install their run.conf names |
+| Update | a new commit gets a new directory (e.g. `pkdgrav3_sidm_<commit>`), checked, then `pkd_sidm` points to it. `install_sidm.sh` refuses to rebuild a directory that a run in `/user1/shadab/sahyadri_scratch` names (`FORCE=1` overrides): its restarts would change binary in the middle of the run |
