@@ -16,6 +16,11 @@ sahyadri_manager: runs the Sahyadri pipeline for many runs from the pawna head n
                                    its scratch data deleted (sim, halo, state, trash; mirror for a remote run); the
                                    archive is never touched, only shown
   manager.py list                  registered runs
+  manager.py status [--all]        one line per unfinished run, then failures, plan errors and unreadable budgets
+  manager.py retry|ack|pause|resume <[site:]stem/rN>   the page's buttons: resubmit the failed stage / acknowledge the
+                                   failure without resubmitting / pause or resume the automation
+  manager.py postprocess <run> vpot|xcorr|vprof|parquet|all   optional products (before the archive only)
+  manager.py act <action> key=value ...   any page action (values are strings: leave a key out instead of =0/false)
   manager.py schedule <stem/rN> [--priority N] [--at "YYYY-MM-DD HH:MM"]   queue the simulation (lower priority first)
   manager.py unschedule <stem/rN>
   manager.py queue <site> <queue> open|drain|closed   change a queue's state in the queues file (~/.sahyadri_mgr/queues.txt)
@@ -117,6 +122,8 @@ Runs on another site (cfg sites.<name>: pegasus, swarm; run.conf written there b
 - [`class UnixHTTPServer`](#class-unixhttpserver) - Threaded HTTP server on a unix socket (the page is reached through an ssh-forwarded socket).
 - [`class Handler`](#class-handler) - HTTP handler of the manager page: `/` (ui.html), `/api/state` (JSON snapshot), `/api/file` (P(k) plots of registered runs) and POST `/api/action` (requires header `X-Sahyadri: 1`).
 - [`call`](#call) - Send an action to the running manager (its socket), as the page does.
+- [`state`](#state) - The page's state (`/api/state`) of the running manager, as a dict.
+- [`status`](#status) - Print one line per run that is not finished (`manager.py status`; `--all`: every run), then the failed ones with their reason, the plan lines in error and the budgets that cannot be read.
 - [`main`](#main) - Command line: `serve`, `add <conf>` / `add site:/conf`, and the CLI actions (see the module docstring for the full list).
 
 ## mem_gb
@@ -1814,6 +1821,23 @@ call(action)
 ```
 
 Send an action to the running manager (its socket), as the page does.
+
+## state
+
+```python
+state()
+```
+
+The page's state (`/api/state`) of the running manager, as a dict.
+
+## status
+
+```python
+status(all_runs=False)
+```
+
+Print one line per run that is not finished (`manager.py status`; `--all`: every run), then the failed ones
+with their reason, the plan lines in error and the budgets that cannot be read.
 
 ## main
 

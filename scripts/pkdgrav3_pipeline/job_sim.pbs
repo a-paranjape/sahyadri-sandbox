@@ -131,6 +131,21 @@ mem_watch() {
 }
 mem_watch < /dev/null > /dev/null 2>&1 &
 MEMWATCH_PID=$!
+# no staging (SIM_STAGING=0): nothing prunes the checkpoints in $SIM_DIR/checkpoints (the staged drain does, KEEPCHK), so
+# the swarm runs kept all of them (0.3 TB each, 25 Dec 2026). Keep the newest SIM_KEEPCHK complete ones: every SIM_PRUNE_S
+# (default 30 min) while the job runs, and once at its end (prune_checkpoints.py; 0 = keep all)
+CHKPRUNE_PID=
+if [ "${SIM_STAGING:-0}" != 1 ] && [ "${SIM_KEEPCHK:-2}" -gt 0 ] 2>/dev/null; then
+  chk_prune() {
+    while kill -0 $$ 2>/dev/null; do
+      sleep "${SIM_PRUNE_S:-1800}"
+      python3 "$PIPE/prune_checkpoints.py" "$SIM_DIR/checkpoints" "${SIM_KEEPCHK:-2}" 2>&1 | grep -v '^kept' |
+        while read -r l; do stamp "checkpoints: $l"; done
+    done
+  }
+  chk_prune < /dev/null > /dev/null 2>&1 &
+  CHKPRUNE_PID=$!
+fi
 event sim_info nth="$NTH" staging="${SIM_STAGING:-0}" restart="${CHK:-}" restart_step="${CHK_STEP:-}"
 # restart: the planned outputs up to the checkpoint step already complete in $PKC_DIR (written by earlier jobs) are
 # announced now, so the manager can run Rockstar on them while this job continues (checked as at the end: all files,
@@ -209,6 +224,9 @@ else
   rc=$?
 fi
 ln -sf run.$J.log run.log
+if [ "${SIM_STAGING:-0}" != 1 ] && [ "${SIM_KEEPCHK:-2}" -gt 0 ] 2>/dev/null; then
+  python3 "$PIPE/prune_checkpoints.py" "$SIM_DIR/checkpoints" "${SIM_KEEPCHK:-2}" 2>&1 | while read -r l; do stamp "checkpoints: $l"; done
+fi
 grep -E "Elapsed|Maximum resident" time.$J.log
 # GPU builds: share of the gravity tiles done on the GPUs over the job (pkdgrav3's per-step "Total tiles processed")
 if [ "${SIM_GPU:-0}" = 1 ]; then
@@ -244,7 +262,7 @@ extra=$(ls "$PKC_DIR" 2>/dev/null | sed -n 's/^snap\.\([0-9]*\)\.s.*\.pkc$/\1/p'
 [ -n "$extra" ] && stamp "snapshots that are not planned outputs (wall-time/STOP exits), not used: $extra"
 NDONE=$(grep -c . snapnames.txt)
 stamp "pkdgrav3 exit $rc; $NDONE of $NOUT outputs: $(tr '\n' ' ' < snapnames.txt | cut -c1-300)"
-sleep 2; kill $SNAPWATCH_PID $MEMWATCH_PID 2>/dev/null; pkill -P $SNAPWATCH_PID 2>/dev/null
+sleep 2; kill $SNAPWATCH_PID $MEMWATCH_PID $CHKPRUNE_PID 2>/dev/null; pkill -P $SNAPWATCH_PID 2>/dev/null
 # the complete outputs, checked (pkcreader): the manager's list of snapshots that Rockstar may use
 for s in $(cat snapnames.txt); do event snap_ready step="$s" checked=1; done
 event sim_outputs ndone="$NDONE" nout="$NOUT" rc="$rc"

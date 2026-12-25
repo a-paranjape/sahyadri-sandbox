@@ -28,6 +28,7 @@ Generated from the docstrings of the Python modules and the header comments of t
 | [`drain_left.py`](scripts/pkdgrav3_pipeline/drain_left.md) | Is what a staged simulation's drain left on the node's disk safe to leave there? drain\_left.py &lt;stage dir&gt; &lt;snapshot dir on NFS&gt; &lt;checkpoint dir on NFS&gt; |
 | [`make_pkdgrav3_par.py`](scripts/pkdgrav3_pipeline/make_pkdgrav3_par.md) | Write the pkdgrav3 parameter file of a pipeline run from the variables of its config (environment). |
 | [`pk_check.py`](scripts/pkdgrav3_pipeline/pk_check.md) | P(k) checks of a run (verify\_run.py) and the summary plot &lt;halo dir&gt;/pk/pk\_summary.png. |
+| [`prune_checkpoints.py`](scripts/pkdgrav3_pipeline/prune_checkpoints.md) | Keep the newest N complete checkpoints of a run, delete the older ones.  prune\_checkpoints.py &lt;dir&gt; &lt;N&gt; [--dry-run] |
 | [`retention.py`](scripts/pkdgrav3_pipeline/retention.md) | What of a run is kept long term, and where it goes (standard library only: used by the jobs and by tools/sahyadri\_manager on the head node). |
 | [`rs_salvage.py`](scripts/pkdgrav3_pipeline/rs_salvage.md) | Rescue the finished part of a failed Rockstar batch from its node's local disk, so a rerun continues instead of starting over. |
 | [`scratch_ops.py`](scripts/pkdgrav3_pipeline/scratch_ops.md) | Scratch operations on the site where a run is computed, for the run manager on another host (it calls this over ssh, e.g. pawna -&gt; pegasus). Prints one JSON object. |

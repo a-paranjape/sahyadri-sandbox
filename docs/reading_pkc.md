@@ -40,6 +40,20 @@ for pos, vel, ids in s.iter_blocks():         # streaming, <= 65536 particles at
 - A set with only some subsamples (e.g. the published 1 % files) needs `PkcSnapshot(prefix, partial=True)`;
   without it the reader stops with "files hold N particles, header says M". Then `s.count()` is the number of
   particles present and `s.npart` stays the full count.
+- **Archived runs are partial too.** The archive keeps every snapshot's halo tables but, of the particles, only the
+  full snapshots at `KEEP_FULL_Z` (all subsamples) and `KEEP_SUBSAMPLE_PCT` (e.g. 9 %: subsamples 1, 3, 5) of every
+  other snapshot. `PkcSnapshot(prefix, partial=True)` opens those. The analysis readers (`scripts/post-process/readers.py`,
+  `SnapshotReader` and `HaloReader`) take the same switch as `partial_pkc=True`:
+
+  ```python
+  from readers import HaloReader
+  hr = HaloReader(sim_stem="Sahyadri_L200N2048/default2048", real=15, snap=30, partial_pkc=True)
+  hr.npart, hr.npart_this      # all particles of the snapshot, particles present in the files
+  pos = hr.read_block("pos")   # the particles present (all the subsamples that were kept)
+  ```
+
+  It is off by default on purpose: in a working directory a missing file must stop the job (vahc with `PP_DOWN_TO=0`
+  needs every particle), and `verify_run.py` stays strict. Only switch it on when reading archived or published data.
 - Velocities are **peculiar velocities in km/s** (not Gadget's v/sqrt(a)).
 - A particle belongs to the same subsample in every snapshot, so subsamples can be followed between snapshots by ID.
 - Particles come out in file order; `read_block("pos")` and `read_block("ids")` line up.
