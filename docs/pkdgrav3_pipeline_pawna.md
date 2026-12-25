@@ -360,7 +360,7 @@ parquet/trees/*.parquet`. FITS stays the reference and is not touched; `PARQUET=
   above (one process per file; the tree file sets the time).
 - **Manager:** with `PARQUET=1` the chain is `ctrees → vahc → fits → parquet → verify`; a run whose FITS were made
   before the stage existed gets `parquet → verify` before its archive. Runs already archived are left as they are.
-- **One pass instead of a copy (`HALO_FORMAT`, branch `parquet-onepass`, not deployed):** `HALO_FORMAT=both|parquet` in run.conf makes
+- **One pass instead of a copy (`HALO_FORMAT`, merged into `run-manager` 25 Dec 2026; installs of pawna, swarm, leap, pegasus updated, pride after its r6/r7 fits jobs; pilot: pawna r13 with `HALO_FORMAT=both`):** `HALO_FORMAT=both|parquet` in run.conf makes
   the fits stage write the Parquet files itself from the parsed catalogues (`compress_halo_outputs.py --format`, `halo_parquet.py`),
   with no FITS at all for `parquet`, no stage `parquet`, and `HaloReader.prep_halos(use_parquet=True)` to read them. Design, integrity
   chain, tests and the deployment recommendation: `docs/parquet_onepass.md`.
