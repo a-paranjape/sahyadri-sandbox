@@ -224,7 +224,8 @@ made by install_production.sh: the deploy of the sidm branch. setup_production.p
 SITES[site]['pkd_sidm'] names (run.conf PKD_IO_ROOT).
   bash install_sidm.sh swarm [DIR]    DIR default /user1/$USER/sahyadri_sidm/pkdgrav3_io (work area); production
                                       /user1/$USER/sahyadri_pipeline/pkdgrav3_sidm, next to pkdgrav3_io
-  PKD_COMMIT=<sha>   that commit of the branch, checked out detached (default: the branch head, fast-forwarded)
+  PKD_COMMIT=<tag or sha>  that release tag (e.g. v3.5.1-sidm.1) or commit of the branch, checked out detached
+                     (default: the branch head, fast-forwarded)
   FORCE=1            rebuild DIR although runs in the site's production scratch (SCR) name it: their restarts would
                      get the new binary
 What it does: clone (or fetch) the branch into DIR/pkdgrav3; link DIR/env to the production conda environment
@@ -232,9 +233,11 @@ What it does: clone (or fetch) the branch into DIR/pkdgrav3; link DIR/env to the
 clone's tools/pegasus/compile_pegasus.sh, the recipe of the production pkdgrav3 (CMake Release,
 -DTARGET_ARCHITECTURE=$ARCH, the env's compilers and libraries: DIR/build/pkdgrav3, then the snapcomp tools in
 DIR/build_snapcomp), once more if that fails (cmake on swarm's Lustre /user1 fails at random under load, a retry
-passes; the failed try's logs go to DIR/build_failed); write DIR/README.txt (commit, compiler, flags) and DIR/install_sidm.<date>.log. A few minutes on the login
-node (NJ=12). Refuses the production install itself and a DIR whose clone is not the fork; the production install
-is only read.
+passes; the failed try's logs go to DIR/build_failed); write DIR/README.txt (release = git describe, commit,
+compiler, flags) and DIR/install_sidm.<date>.log. A few minutes on the login node (NJ=12). Refuses the production
+install itself and a DIR whose clone is not the fork or has local changes; stops without README.txt when the binary
+does not carry the release (git describe, taken by CMake at configure time: the first line of every run's log and
+code_git in the .pkc headers name it). The production install is only read.
 A run uses the binary its run.conf names for all its jobs. Update: build a new directory (or this one when no run
 names it), check it with tests/sidm/swarm/verify_bitwise.pbs of the pkdgrav3 fork, then point SITES pkd_sidm at it;
 runs set up before keep theirs.
