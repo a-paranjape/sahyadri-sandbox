@@ -106,15 +106,20 @@ def sidm_par_lines(a, seed):
     ]
 
 
+def dprof_resources(N, R):
+    """(cores, memory, wall time) of stage dprof from a site's resource table ``R``: the vahc cores; 64 GB and 24 h
+    up to 512^3, else 160 GB and the vahc wall time (particles are read in blocks: memory ~ halos x bins)."""
+    big = N > 512
+    return R['PP'][0], '160gb' if big else '64gb', R['PP'][2] if big else '24:00:00'
+
+
 def dprof_block(a, N, R):
     """run.conf lines of stage dprof (individual halo profiles)."""
-    big = N > 512
     return ('\n# individual halo profiles (stage dprof, job_dprof.pbs; post-process/halo_density_profile.py): in the chain\n'
             '# after vahc with DPROF=1, else postprocess.sh dprof. Snapshots: DPROF_SNAPS full (the kept full snapshots) |\n'
             '# all | last | list; halos with >= DPROF_NMIN particles; DPROF_ARGS: other options (--subhalos, --nbins, ...)\n'
             'DPROF=%d; DPROF_SNAPS=full; DPROF_NMIN=1000; DPROF_ARGS=""\n'
-            'DPROF_NCPU=%d; DPROF_MEM=%s; DPROF_WALL=%s' % (a.dprof, R['PP'][0], '160gb' if big else '64gb',
-                                                           R['PP'][2] if big else '24:00:00'))
+            'DPROF_NCPU=%d; DPROF_MEM=%s; DPROF_WALL=%s' % ((a.dprof,) + dprof_resources(N, R)))
 
 
 def model_block(a, seed):
@@ -152,6 +157,21 @@ NODE_CORES = dict(swarm=64, pride=20, leap=32, pegasus=32)   # cores per node, f
 NODE_MEM_GB = dict(swarm=480, pride=240, leap=175, pegasus=480)
 SITE_MAX_CPUS = dict(swarm=310, leap=340)   # running cores per user (PBS max_run_res): a job cannot exceed it
 SIDM_MEM_MARGIN = 1.2   # memory asked for / estimate (the estimate's 56 B per particle: 55.9 measured at 256^3)
+
+
+def sidm_cores(site, N, nodes, ncpu, cdm_cores):
+    """Cores per node of an SIDM simulation over ``nodes`` nodes. Where a user may run only SITE_MAX_CPUS cores, as
+    many as leave room for one CDM simulation of the same size (``cdm_cores``), so that the two run side by side
+    under one account: swarm 2048^3 3 x 60 cores beside a CDM run's 2 x 64 (308 of 310); 3 x 64 would wait until
+    no CDM simulation of the account runs. Fewer than 8 per node that way: the limit alone. Even (2 ranks per node)."""
+    lim = SITE_MAX_CPUS.get(site)
+    if lim is None or nodes * ncpu <= lim - cdm_cores:
+        return ncpu
+    for room in (lim - cdm_cores, lim):
+        c = min(ncpu, room // nodes // 2 * 2)
+        if c >= 8:
+            return c
+    sys.exit('SIDM at %d^3: %d nodes do not fit in the %d cores a user may run on %s' % (N, nodes, lim, site))
 
 
 def fmt_num(x):
@@ -759,11 +779,7 @@ def setup_cosmo(a, cosmo):
             nodes = max(res['SIM'][3], int(np.ceil(SIDM_MEM_MARGIN * peak_gb / cap)))
             mem = int(min(cap, max(int(res['SIM'][1][:-2]), 1.5 * peak_gb / nodes)))
             ncpu = NODE_CORES.get(a.site, res['SIM'][0]) if nodes > 1 else res['SIM'][0]
-            if a.site in SITE_MAX_CPUS and nodes * ncpu > SITE_MAX_CPUS[a.site]:
-                ncpu = SITE_MAX_CPUS[a.site] // nodes // 2 * 2   # 2 MPI ranks per node: an even count
-                if ncpu < 8:
-                    sys.exit('SIDM at %d^3: %d nodes do not fit in the %d cores a user may run on %s'
-                             % (N, nodes, SITE_MAX_CPUS[a.site], a.site))
+            ncpu = sidm_cores(a.site, N, nodes, ncpu, res['SIM'][0] * res['SIM'][3])
             res['SIM'] = (ncpu, '%dgb' % mem, res['SIM'][2], nodes)
     if a.sim_gpu and not a.sim_nodes:
         # the fewest GPU nodes (~370 GB usable each) holding 1.25 x the peak: 1 up to ~1520^3, 2 to ~1920^3, 3 at 2048^3
@@ -777,7 +793,10 @@ def setup_cosmo(a, cosmo):
             sys.exit('%d %snodes hold at most %d GB each, the simulation needs ~%.0f GB: use more nodes'
                      % (a.sim_nodes, 'GPU ' if a.sim_gpu else '', cap, peak_gb))
         mem = int(min(cap, max(100, 1.5 * peak_gb / a.sim_nodes)))
-        res['SIM'] = (res['SIM'][0], '%dgb' % mem, res['SIM'][2], a.sim_nodes)
+        ncpu = res['SIM'][0]
+        if a.sidm is not None:   # nodes given (plan option nodes=): the same core rule as above
+            ncpu = sidm_cores(a.site, N, a.sim_nodes, ncpu, res['SIM'][0] * (res['SIM'][3] if len(res['SIM']) > 3 else 1))
+        res['SIM'] = (ncpu, '%dgb' % mem, res['SIM'][2], a.sim_nodes)
     if a.rs_nodes:
         if a.site == 'pawna':
             sys.exit('--rs-nodes: pawna Rockstar runs on one node')

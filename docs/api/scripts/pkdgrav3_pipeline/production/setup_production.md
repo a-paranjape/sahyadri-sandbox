@@ -52,9 +52,11 @@ Run with the pipeline's Python (numpy, scipy), e.g. /storage/shadab/pipeline_tes
 - [`read_cosmo`](#read_cosmo) - Read `cosmologies/<name>.cosmo` (`KEY = value` lines; COMMENT lines kept whole) into a dict.
 - [`reals_of`](#reals_of) - Expand a realisation list like `'1-3,7'` to `[1, 2, 3, 7]`.
 - [`sidm_par_lines`](#sidm_par_lines) - p.par lines of an SIDM run (empty for CDM). The SIDM seed defaults to the initial-condition seed.
+- [`dprof_resources`](#dprof_resources) - (cores, memory, wall time) of stage dprof from a site's resource table `R`: the vahc cores; 64 GB and 24 h up to 512^3, else 160 GB and the vahc wall time (particles are read in blocks: memory ~ halos x bins).
 - [`dprof_block`](#dprof_block) - run.conf lines of stage dprof (individual halo profiles).
 - [`model_block`](#model_block) - run.conf lines describing the dark-matter model (informational; the parameters are in p.par).
 - [`seed_of`](#seed_of) - Initial-condition seed of realisation `r` from `config/sims/seeds.txt` (exits if missing).
+- [`sidm_cores`](#sidm_cores) - Cores per node of an SIDM simulation over `nodes` nodes. Where a user may run only SITE\_MAX\_CPUS cores, as many as leave room for one CDM simulation of the same size (`cdm_cores`), so that the two run side by side under one account: swarm 2048^3 3 x 60 cores beside a CDM run's 2 x 64 (308 of 310); 3 x 64 would wait until no CDM simulation of the account runs. Fewer than 8 per node that way: the limit alone. Even (2 ranks per node).
 - [`fmt_num`](#fmt_num) - 1 -&gt; '1', 0.5 -&gt; '0p5', 1e5 -&gt; '1e05' (run names).
 - [`model_tag`](#model_tag) - Run-name suffix of the dark-matter model: '' (CDM), '\_sidm1', '\_sidm10w100' (sigma/m [cm^2/g], w [km/s]).
 - [`parse_pkd_par`](#parse_pkd_par) - --pkd-par 'name = value; name2 = value2' -&gt; ['name = value', ...] (pkdgrav3 parameter lines appended to p.par).
@@ -108,6 +110,15 @@ sidm_par_lines(a, seed)
 
 p.par lines of an SIDM run (empty for CDM). The SIDM seed defaults to the initial-condition seed.
 
+## dprof_resources
+
+```python
+dprof_resources(N, R)
+```
+
+(cores, memory, wall time) of stage dprof from a site's resource table `R`: the vahc cores; 64 GB and 24 h
+up to 512^3, else 160 GB and the vahc wall time (particles are read in blocks: memory ~ halos x bins).
+
 ## dprof_block
 
 ```python
@@ -131,6 +142,17 @@ seed_of(r)
 ```
 
 Initial-condition seed of realisation `r` from `config/sims/seeds.txt` (exits if missing).
+
+## sidm_cores
+
+```python
+sidm_cores(site, N, nodes, ncpu, cdm_cores)
+```
+
+Cores per node of an SIDM simulation over `nodes` nodes. Where a user may run only SITE\_MAX\_CPUS cores, as
+many as leave room for one CDM simulation of the same size (`cdm_cores`), so that the two run side by side
+under one account: swarm 2048^3 3 x 60 cores beside a CDM run's 2 x 64 (308 of 310); 3 x 64 would wait until
+no CDM simulation of the account runs. Fewer than 8 per node that way: the limit alone. Even (2 ranks per node).
 
 ## fmt_num
 
