@@ -12,7 +12,7 @@
 # clone's tools/pegasus/compile_pegasus.sh, the recipe of the production pkdgrav3 (CMake Release,
 # -DTARGET_ARCHITECTURE=$ARCH, the env's compilers and libraries: DIR/build/pkdgrav3, then the snapcomp tools in
 # DIR/build_snapcomp), once more if that fails (cmake on swarm's Lustre /user1 fails at random under load, a retry
-# passes); write DIR/README.txt (commit, compiler, flags) and DIR/install_sidm.<date>.log. A few minutes on the login
+# passes; the failed try's logs go to DIR/build_failed); write DIR/README.txt (commit, compiler, flags) and DIR/install_sidm.<date>.log. A few minutes on the login
 # node (NJ=12). Refuses the production install itself and a DIR whose clone is not the fork; the production install
 # is only read.
 # A run uses the binary its run.conf names for all its jobs. Update: build a new directory (or this one when no run
@@ -54,7 +54,8 @@ fi
 git -C "$R/pkdgrav3" log -1 --format='pkdgrav3 %h %s'
 export CONDA_BASE=${CONDA_BASE:-/user1/$USER/miniforge3}
 build() { PKD_IO_ROOT=$R ARCH=$ARCH NJ=${NJ:-12} bash "$R/pkdgrav3/tools/pegasus/compile_pegasus.sh"; }
-build || { stamp "build failed (logs $R/build*.log): once more"; build; }
+build || { stamp "build failed (its logs: $R/build_failed): once more"; mkdir -p "$R/build_failed"
+           cp "$R"/build*.log "$R/build_failed/"; build; }
 C=$R/build/CMakeCache.txt
 cat > "$R/README.txt" <<EOT
 SIDM pkdgrav3 install on $SITE, written by install_sidm.sh on $(hostname) $(date '+%F %T')
