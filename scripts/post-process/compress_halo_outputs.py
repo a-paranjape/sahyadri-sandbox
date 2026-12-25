@@ -1163,6 +1163,9 @@ def main():
     base_out = args.outdir or os.path.join(args.indir, 'compressed')
     base_pq = args.pqdir or (os.path.join(os.path.dirname(os.path.abspath(base_out)), 'parquet')
                              if os.path.basename(os.path.abspath(base_out)) == 'compressed' else base_out)
+    if args.format != 'fits':       # *.part of a killed job (as fits_to_parquet.py removes them); one fits job per run
+        for p in glob.glob(os.path.join(base_pq, '*.parquet.part')) + glob.glob(os.path.join(base_pq, 'trees', '*.parquet.part')):
+            os.remove(p)
     if args.what in ('halos', 'all'):
         a = argparse.Namespace(**vars(args))
         a.outdir, a.pqdir = base_out, base_pq

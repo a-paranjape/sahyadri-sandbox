@@ -265,6 +265,17 @@ class Restart(unittest.TestCase):
         for n in ref.column_names:
             self.assertEqual(chash(ref, n), chash(new, n), n)
 
+    def test_stale_part_removed(self):
+        """A .part left by a killed job is removed by the next run."""
+        d = TMP + '/stale'
+        os.makedirs(d + '/parquet/trees')
+        for f in (d + '/parquet/out_9_basic.parquet.part', d + '/parquet/trees/tree_0_0_0.parquet.part'):
+            with open(f, 'wb') as fh:
+                fh.write(b'x')
+        convert(TMP + '/R', d, 'parquet')
+        self.assertEqual(glob.glob(d + '/parquet/*.part') + glob.glob(d + '/parquet/trees/*.part'), [])
+        self.assertEqual(len(files(d + '/parquet')), 11)
+
     def test_partial_file_not_kept(self):
         """A failure in one file leaves no .part and no output of that file."""
         d = TMP + '/broken'

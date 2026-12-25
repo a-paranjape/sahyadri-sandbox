@@ -187,19 +187,23 @@ we write the .trees in two files called basic and extended and vahc in a seperat
 ### HaloReader.prep_halos
 
 ```python
-prep_halos(self, va=False, ext=False, QE=0.5, massdef='mvir', Npmin=100, keep_subhalos=False, use_fits=False, sorthalos=True, sortdef=None)
+prep_halos(self, va=False, ext=False, QE=0.5, massdef='mvir', Npmin=100, keep_subhalos=False, use_fits=False, sorthalos=True, sortdef=None, use_parquet=False)
 ```
 
+```text
 Reads halo (+ vahc) (+ext propperties only for fits) catalogs for given realisation and snapshot. 
-Cleans catalog by selecting relaxed objects in range max(0,1-QE) &lt;= 2T/|U| &lt;= 1+QE 
-where QE &gt; 0 (default QE=0.5; Bett+07). Use QE=None to skip cleaning.
+Cleans catalog by selecting relaxed objects in range max(0,1-QE) <= 2T/|U| <= 1+QE 
+where QE > 0 (default QE=0.5; Bett+07). Use QE=None to skip cleaning.
 Selects objects with at least Npmin particles for given massdef.
-Optionally removes subhalos (set keep\_subhalos=False).
+Optionally removes subhalos (set keep_subhalos=False).
 Returns array of shape (Ndata,3) for positions (Mpc/h); structured array(s) for full halo properties (+ vahc).
 Halos will be sorted by (increasing) massdef.
-use\_fits: True then load information from the .fits.gz file otherwise load from the .tree/.vahc files
+use_fits: True then load information from the .fits.gz file otherwise load from the .tree/.vahc files
+use_parquet: True then load the same information from the Parquet files (out_<snap>_basic/extended/vahc.parquet,
+    see prep_halos_parquet); takes precedence over use_fits
 sorthalos: if True, sorts the halos based on sortdef. otherwise keeps the ordering like the input file. Default is True
 sortdef: the property of the halo based on which they are sorted. If none, taken to be massdef
+```
 
 ### HaloReader.fits_basic_exits
 
@@ -224,6 +228,28 @@ Returns array of shape (Ndata,3) for positions (Mpc/h); structured array(s) for 
 Halos will be sorted by (increasing) massdef.
 sorthalos: sorts halos according to massdef if set to True. Default is True
 sortdef: the property of the halo based on which they are sorted. If none, taken to be massdef
+
+### HaloReader.parquet_file
+
+```python
+parquet_file(self, kind)
+```
+
+Parquet file of halo table `kind` (basic, extended, vahc, tens) of this snapshot: next to the FITS
+files (`<stem>_<kind>.parquet`) or in a `parquet/` directory of the halo directory
+(`<dir>/parquet/out_<snap>_<kind>.parquet`, the layout of a run's halo directory and of the server).
+
+### HaloReader.prep_halos_parquet
+
+```python
+prep_halos_parquet(self, va=False, ext=False, QE=0.5, massdef='mvir', Npmin=100, keep_subhalos=False, sorthalos=True, sortdef=None)
+```
+
+Same as prep\_halos\_fits, from the Parquet tables (written by compress\_halo\_outputs.py --format parquet|both
+or fits\_to\_parquet.py): the same cuts, the same returned arrays (position array, structured array of the
+halo properties with the FITS column names, + vahc), only the files differ. Only the columns of the cuts
+are read for the selection, then the selected rows of the others.
+Returns (hpos,halos) or (hpos,halos,vahc) with va=True.
 
 ### HaloReader.calc_Npmin_default
 

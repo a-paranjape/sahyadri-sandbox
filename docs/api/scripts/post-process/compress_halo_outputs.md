@@ -61,15 +61,21 @@ usage:
 - [`class TableWriter`](#class-tablewriter) - Writes HDU 0 (header), HDU 1 (table, appended chunk by chunk), HDU 2 (provenance) to an uncompressed temporary file, keeping per-column sums of what was written for the verification.
 - [`verify_stream`](#verify_stream) - finish()'s read-back check without reading the file into memory: row count, the per-column sums in the write-side chunks, and the DATASUM of every HDU (StreamTable).
 - [`finish`](#finish) - Close, compress, verify, move into place. Returns a summary dict. stream: verify with StreamTable (large files), else fitsio.
+- [`tmpdir_of`](#tmpdir_of) - Directory of temporary files: --tmpdir, else the FITS directory (the Parquet one for `--format parquet`).
+- [`out_paths`](#out_paths) - {'fits': &lt;outdir&gt;/&lt;base&gt;.fits.gz, 'parquet': &lt;pqdir&gt;/&lt;base&gt;.parquet} of the formats `args.format` asks for.
+- [`outputs_exist`](#outputs_exist) - True if every output file of `base` in the wanted formats exists (a restart skips it then).
+- [`class OutWriter`](#class-outwriter) - One table in the formats of `args.format`: the arrays appended are written to a FITS temporary file (`TableWriter`, gzipped and verified by `finish`) and/or to a Parquet file (`halo_parquet.PqTableWriter`, verified by reading it back), so the ASCII catalogue is parsed once whatever the formats.
 - [`halo_header_names`](#halo_header_names) - Column names as ConvertToFITS.get\_header\_dic makes them: .trees line 1 without '(N)'; .vahc/.tens line 2 (text or binary, halo\_table\_io).
 - [`convert_halo_snapshot`](#convert_halo_snapshot) - Convert one snapshot's halo text outputs (`.trees` hlist, `.vahc`, `.tens`, `.vpot`) to the FITS tables `out_<snap>_{basic,extended,vahc,tens}.fits.gz`.
 - [`parse_tree_header`](#parse_tree_header) - Column names (consistent\_trees\_compress.py naming), header lines, and lines before the data.
 - [`convert_tree_file`](#convert_tree_file) - Convert one consistent-trees `tree_*.dat` file to `.fits.gz` (verified like the halo tables); `task` = (path, args, run cards, run provenance). Returns a list of result dicts.
 - [`tree_rows`](#tree_rows) - Rows of a tree\_X\_Y\_Z.dat as arrays of dtype dt, chunk\_rows at a time; appends the root ID and the first row (nbefore() + row in the chunk) of every tree to roots / starts (trees are contiguous; '#tree &lt;id&gt;' separator lines are comments, the tree a row belongs to is in Tree\_root\_ID).
 - [`check_ntrees`](#check_ntrees) - Raise RuntimeError if the number of tree roots differs from the file header's tree count.
+- [`merged_file`](#merged_file) - Name stored in locations column FitsFile: the merged tree file of the reference format (the FITS if it is written, else the Parquet file).
 - [`parse_tree_tile`](#parse_tree_tile) - --merge-trees, worker: one tree\_X\_Y\_Z.dat -&gt; its rows in FITS byte order in a temporary raw file.
 - [`convert_trees_merged`](#convert_trees_merged) - --merge-trees: all tree\_X\_Y\_Z.dat -&gt; one tree\_0\_0\_0.fits.gz. The files are parsed in parallel (--nproc) into temporary raw files, appended here in name order (each removed once appended), compressed once (pigz, --threads) and verified by streaming (StreamTable). Returns (results, {tile: (roots, first rows in the merged file)}).
-- [`merged_tile_rows`](#merged_tile_rows) - {tile: (roots, first rows)} of an existing merged tree file (restart: locations.fits.gz still to write), from its TILEnnnn cards and its Tree\_root\_ID column, read by streaming.
+- [`merged_tile_rows`](#merged_tile_rows) - {tile: (roots, first rows)} of an existing merged tree file (restart: locations still to write), from its TILEnnnn cards and its Tree\_root\_ID column, read by streaming (FITS or Parquet by the file name).
+- [`merged_tile_rows_parquet`](#merged_tile_rows_parquet) - `merged_tile_rows` of a Parquet merged tree file: TILEnnnn from the header, Tree\_root\_ID in batches.
 - [`convert_tree_aux`](#convert_tree_aux) - locations.dat and forests.list (small) in the main process. merged: the trees are in tree\_0\_0\_0.fits.gz (--merge-trees; FitsRow is the row in it, column FitsFile).
 - [`select_snaps`](#select_snaps) - Snapshots with an `out_<snap>.trees` file in `indir`, filtered by `spec` ('all', '0-100', '5,7,99'), in numerical order.
 - [`class Safe`](#class-safe) - Worker wrapper: an exception in one file is reported, the other files go on.
@@ -295,6 +301,81 @@ finish(writer, prov_arr, out, args, extra_cards=(), stream=False)
 Close, compress, verify, move into place. Returns a summary dict. stream: verify with StreamTable (large
 files), else fitsio.
 
+## tmpdir_of
+
+```python
+tmpdir_of(args)
+```
+
+Directory of temporary files: --tmpdir, else the FITS directory (the Parquet one for `--format parquet`).
+
+## out_paths
+
+```python
+out_paths(args, base)
+```
+
+{'fits': &lt;outdir&gt;/&lt;base&gt;.fits.gz, 'parquet': &lt;pqdir&gt;/&lt;base&gt;.parquet} of the formats `args.format` asks for.
+
+## outputs_exist
+
+```python
+outputs_exist(args, base)
+```
+
+True if every output file of `base` in the wanted formats exists (a restart skips it then).
+
+## class OutWriter
+
+```python
+class OutWriter
+```
+
+One table in the formats of `args.format`: the arrays appended are written to a FITS temporary file
+(`TableWriter`, gzipped and verified by `finish`) and/or to a Parquet file (`halo_parquet.PqTableWriter`,
+verified by reading it back), so the ASCII catalogue is parsed once whatever the formats.
+
+### OutWriter.__init__
+
+```python
+__init__(self, args, base, dtype, extname, cards, tmp)
+```
+
+`base`: file name without extension (`out_5_basic`); `tmp`: path of the temporary FITS file.
+
+### OutWriter.nrows
+
+```python
+nrows(self)
+```
+
+Rows appended so far.
+
+### OutWriter.append
+
+```python
+append(self, arr)
+```
+
+Append the rows `arr` to every output.
+
+### OutWriter.abort
+
+```python
+abort(self)
+```
+
+Discard the partial outputs (an error in another file of the run).
+
+### OutWriter.finish
+
+```python
+finish(self, prov_arr, args, extra_cards=(), stream=False)
+```
+
+Close, verify and move into place; returns the summary dict of the FITS file (with `pq_bytes`, `pq_s`
+added) or, for Parquet only, a dict with the same keys (`gzip` = 'parquet').
+
 ## halo_header_names
 
 ```python
@@ -352,6 +433,15 @@ check_ntrees(name, ntrees, cols, roots)
 
 Raise RuntimeError if the number of tree roots differs from the file header's tree count.
 
+## merged_file
+
+```python
+merged_file(args)
+```
+
+Name stored in locations column FitsFile: the merged tree file of the reference format (the FITS if it is
+written, else the Parquet file).
+
 ## parse_tree_tile
 
 ```python
@@ -377,8 +467,16 @@ file)}).
 merged_tile_rows(path)
 ```
 
-{tile: (roots, first rows)} of an existing merged tree file (restart: locations.fits.gz still to write),
-from its TILEnnnn cards and its Tree\_root\_ID column, read by streaming.
+{tile: (roots, first rows)} of an existing merged tree file (restart: locations still to write), from its
+TILEnnnn cards and its Tree\_root\_ID column, read by streaming (FITS or Parquet by the file name).
+
+## merged_tile_rows_parquet
+
+```python
+merged_tile_rows_parquet(path)
+```
+
+`merged_tile_rows` of a Parquet merged tree file: TILEnnnn from the header, Tree\_root\_ID in batches.
 
 ## convert_tree_aux
 

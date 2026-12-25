@@ -249,7 +249,10 @@ Stage 5: ASCII halo catalogs and trees -> FITS (.fits.gz) with metadata, then an
   $HALO_DIR/out_<snap>.trees/.vahc/.tens -> $HALO_DIR/compressed/out_<snap>_{basic,extended,vahc,tens}.fits.gz
   $HALO_DIR/trees/tree_*.dat, locations.dat, forests.list -> $HALO_DIR/compressed/trees/
 FITS_DELETE_ASCII=1 deletes each ASCII file after its FITS file was written and verified.
-Restart: rerun; existing FITS files are skipped.
+HALO_FORMAT (run.conf): fits (default, as before) | both | parquet. parquet/both write the Parquet files in the same pass
+($HALO_DIR/parquet/out_<snap>_<table>.parquet, parquet/trees/; halo_parquet.py), so no separate stage parquet is needed;
+parquet writes no FITS at all. The check afterwards runs on the formats written.
+Restart: rerun; existing output files are skipped.
 ```
 
 ## `scripts/pkdgrav3_pipeline/job_parquet.pbs`
@@ -373,7 +376,7 @@ Source: [job_xcorr.pbs](../../scripts/pkdgrav3_pipeline/job_xcorr.pbs)
 
 ```text
 Optional stage after fits: halo-halo potential cross-correlation (scripts/post-process/halo_potential_xcorr.py)
-from $HALO_DIR/compressed/out_<snap>_{basic,vahc}.fits.gz (the vahc file needs the .vpot columns: PP_POT=1).
+from $HALO_DIR/compressed/out_<snap>_{basic,vahc}.fits.gz (HALO_FORMAT both|parquet: $HALO_DIR/parquet/...parquet) (the vahc file needs the .vpot columns: PP_POT=1).
   submit_pipeline.sh <run.conf> --stages xcorr          (or --stages vahc,fits,xcorr)
 Config (all optional):
   XC_SNAPS   snapshots, comma separated; default (or "all"): every snapshot with out_<snap>.vpot, i.e. every output

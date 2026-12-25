@@ -4,26 +4,122 @@
 
 Source: [check_compressed_halos.py](../../../../scripts/post-process/check_compressed_halos.py)
 
-check\_compressed\_halos.py: independent check of compress\_halo\_outputs.py results against the ASCII files.
+```text
+check_compressed_halos.py: independent check of compress_halo_outputs.py results against the ASCII files.
 
 Parses the ASCII with numpy (not pandas, which the converter uses) and requires, for every column:
 int64 columns equal exactly, float64 columns equal exactly, float32 columns equal float32(ASCII value).
-Also checks .vahc alignment, readers.py-style access (ConvertToFITS.fits\_to\_record), tree files, the
+Also checks .vahc alignment, readers.py-style access (ConvertToFITS.fits_to_record), tree files, the
 FitsRow index of locations.fits.gz and forests.fits.gz, and that the headers read back (with the run's
-SIM\_STEM, SIM\_REAL, SIM\_IC\_SEED). Run it before deleting any ASCII file.
+SIM_STEM, SIM_REAL, SIM_IC_SEED). Run it before deleting any ASCII file.
 
-usage: check\_compressed\_halos.py &lt;run dir with out\_\*.trees&gt; [--snaps 0,5,99] [--outdir DIR] [--trees] [--nproc N]
+--format parquet checks the Parquet files of the one-pass converter (compress_halo_outputs.py --format parquet|both,
+halo_parquet.py) the same way against the ASCII (pyarrow instead of fitsio; the DATASUM checks become Parquet page
+checksums, verified while reading); --format both checks both sets.
+
+usage: check_compressed_halos.py <run dir with out_*.trees> [--snaps 0,5,99] [--outdir DIR] [--pqdir DIR] [--format fits|parquet|both]
+                                 [--trees] [--nproc N]
+```
 
 ## Contents
 
+- [`class Rows`](#class-rows) - Columns of a block of rows, {name: array}; `len` is the number of rows (not of columns).
+- [`class PqStream`](#class-pqstream) - A Parquet table read sequentially, a chunk of rows at a time, like `C.StreamTable` for FITS: `nrows`, `left`, `read(n)` (columns as {name: array}), `card(key)` (header value), `finish()` (rows still unread are read, so every page checksum is verified; returns the failures, [] if none).
+- [`open_stream`](#open_stream) - Stream of the tree file `name` (a .fits.gz or .parquet) in `out`.
+- [`table_file`](#table_file) - Path of table `t` of snapshot `snap` in `out` in the format being checked.
+- [`load_table`](#load_table) - The table as {name: array} (every column), FITS via fitsio, Parquet via pyarrow.
 - [`ok`](#ok) - Print PASS/FAIL `msg` and count failures in the global `bad`.
 - [`same`](#same) - True if FITS column `v` equals the text-table values `a` at the column's precision (int64, float64 exactly, float32 after rounding; NaNs equal).
-- [`check_snapshot`](#check_snapshot) - Compare the FITS tables of snapshot `snap` in `out` with the text outputs in run directory `R`: row counts, every column, header cards and checksums.
+- [`check_snapshot`](#check_snapshot) - Compare the tables of snapshot `snap` in `out` (format `FMT`) with the text outputs in run directory `R`: row counts, every column, header cards and (FITS) checksums.
 - [`tree_plan`](#tree_plan) - [(FITS tree file, [(ASCII tree file, first row, rows or None)])]: one tree\_X\_Y\_Z.fits.gz per tree\_X\_Y\_Z.dat, or the merged tree\_0\_0\_0.fits.gz (header MERGED, TILEnnnn cards) holding several.
+- [`close_stream`](#close_stream) - Close a FITS (`C.StreamTable`) or Parquet (`PqStream`) stream.
 - [`ascii_tree_chunks`](#ascii_tree_chunks) - Rows of a tree\_X\_Y\_Z.dat parsed with numpy (independent of the converter's pandas), chunk lines at a time.
+- [`load_aux`](#load_aux) - locations / forests of the format being checked as {name: array}.
 - [`check_trees`](#check_trees) - Every tree file against the ASCII, both read a chunk at a time (memory bounded: the tree files of a 2048^3 run hold ~1e9 rows); the FITS file through C.StreamTable (its DATASUMs checked too). Then locations (FitsRow, FitsRows select exactly each tree: a run of equal Tree\_root\_ID starting there, of that length) and forests.
 - [`_task`](#_task) - One snapshot (or 'trees') in a worker: its PASS/FAIL lines and failure count.
 - [`main`](#main) - Command line (see `--help`): check the compressed halo tables and trees of a run directory; exits non-zero on any failure.
+
+## class Rows
+
+```python
+class Rows(dict)
+```
+
+Columns of a block of rows, {name: array}; `len` is the number of rows (not of columns).
+
+### Rows.__len__
+
+```python
+__len__(self)
+```
+
+Number of rows.
+
+## class PqStream
+
+```python
+class PqStream
+```
+
+A Parquet table read sequentially, a chunk of rows at a time, like `C.StreamTable` for FITS: `nrows`,
+`left`, `read(n)` (columns as {name: array}), `card(key)` (header value), `finish()` (rows still unread are
+read, so every page checksum is verified; returns the failures, [] if none).
+
+### PqStream.__init__
+
+```python
+__init__(self, path)
+```
+
+Open `path` (page checksums verified while reading, if this pyarrow can).
+
+### PqStream.card
+
+```python
+card(self, key)
+```
+
+Value of header card `key` (None if absent).
+
+### PqStream.read
+
+```python
+read(self, n)
+```
+
+The next `n` rows (fewer at the end) as a `Rows`.
+
+### PqStream.finish
+
+```python
+finish(self)
+```
+
+Read the rest of the file (verifies the page checksums); [] if it read cleanly, else [0].
+
+## open_stream
+
+```python
+open_stream(out, name)
+```
+
+Stream of the tree file `name` (a .fits.gz or .parquet) in `out`.
+
+## table_file
+
+```python
+table_file(out, snap, t)
+```
+
+Path of table `t` of snapshot `snap` in `out` in the format being checked.
+
+## load_table
+
+```python
+load_table(out, snap, t)
+```
+
+The table as {name: array} (every column), FITS via fitsio, Parquet via pyarrow.
 
 ## ok
 
@@ -48,8 +144,8 @@ exactly, float32 after rounding; NaNs equal).
 check_snapshot(R, out, snap)
 ```
 
-Compare the FITS tables of snapshot `snap` in `out` with the text outputs in run directory `R`:
-row counts, every column, header cards and checksums.
+Compare the tables of snapshot `snap` in `out` (format `FMT`) with the text outputs in run directory
+`R`: row counts, every column, header cards and (FITS) checksums.
 
 ## tree_plan
 
@@ -60,6 +156,14 @@ tree_plan(T, out)
 [(FITS tree file, [(ASCII tree file, first row, rows or None)])]: one tree\_X\_Y\_Z.fits.gz per tree\_X\_Y\_Z.dat,
 or the merged tree\_0\_0\_0.fits.gz (header MERGED, TILEnnnn cards) holding several.
 
+## close_stream
+
+```python
+close_stream(st)
+```
+
+Close a FITS (`C.StreamTable`) or Parquet (`PqStream`) stream.
+
 ## ascii_tree_chunks
 
 ```python
@@ -67,6 +171,14 @@ ascii_tree_chunks(path, nskip, ncol, chunk)
 ```
 
 Rows of a tree\_X\_Y\_Z.dat parsed with numpy (independent of the converter's pandas), chunk lines at a time.
+
+## load_aux
+
+```python
+load_aux(out, name)
+```
+
+locations / forests of the format being checked as {name: array}.
 
 ## check_trees
 

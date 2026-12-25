@@ -20,10 +20,13 @@ Checks (failures block the archive; warnings are reported only):
   vahc        .vahc (and .tens with PP_TENS=1, .vpot with PP_POT=1 where the .pkc store the potential): as many rows
               as halos (basic FITS table rows; .trees text only without that table), the same halo IDs in the same
               order in all of them (row-by-row equality with the .trees: the fits stage's check, required below)
-  fits        the fits stage ended with 0 check failures after the last vahc; every kept FITS table and the
-              tree FITS present and non-empty
-  parquet     (PARQUET=1) every kept FITS file has its Parquet copy (stage parquet, after the last fits, passed its
-              DATASUM and read-back checks), made from the current FITS file, with its rows and columns
+  fits        the fits stage ended with 0 check failures after the last vahc, in the format of HALO_FORMAT; every kept
+              table (FITS, Parquet or both) and the trees present and non-empty
+  parquet     (PARQUET=1, two-step) every kept FITS file has its Parquet copy (stage parquet, after the last fits,
+              passed its DATASUM and read-back checks), made from the current FITS file, with its rows and columns;
+              (HALO_FORMAT=both|parquet, one pass) every kept table and the trees exist as Parquet files written by the
+              one-pass converter (footer 'onepass'), per-halo tables with the halo count, the merged tree with its
+              NROWS; with both formats the FITS and Parquet row and column counts agree
   halos       halo counts per snapshot (warning when they jump by more than a factor 1.5 between neighbours)
   pk          (PP_PK=1) every output's matter P(k) against CLASS: absolute and growth ratios, CLASS vs the IC
               table, halo bias (pk_check.py); writes <halo dir>/pk/pk_summary.png
@@ -37,6 +40,8 @@ usage: verify_run.py <run.conf> [--threads N] [--skip-pkc-check]
 - [`ids_of`](#ids_of) - Integer column `col` of a catalogue (comment lines '#'), as a numpy array; .vahc/.tens/.vpot may be binary (halo\_table\_io).
 - [`class Report`](#class-report) - Collects the checks of a verification: per check ok flag, errors and warnings (at most 200 each) and info values; written to `verify.json`.
 - [`main`](#main) - Command line: `verify_run.py <run.conf> [--threads N]`.
+- [`halo_table`](#halo_table) - The file of table `t` of snapshot `s`: the Parquet file if there is one, else the FITS file, else None.
+- [`check_parquet_onepass`](#check_parquet_onepass) - HALO\_FORMAT both|parquet: the Parquet files written by the fits stage (compress\_halo\_outputs.py --format). Each kept table is a Parquet file of the one-pass converter (footer key `onepass`), per-halo tables with the halo count of the snapshot, the merged tree file with the row count of its header; with both formats the FITS file has the same rows and columns. The file contents were checked against the ASCII by the fits stage (check\_compressed\_halos.py --format, event fits\_done, checked above).
 - [`check_parquet`](#check_parquet) - The Parquet copy (stage parquet) of every kept FITS file: made after the last fits stage (by job number, see `ran_after`), by a parquet stage that passed its own checks (DATASUM, read-back hashes), from the FITS file as it is now (size and mtime recorded in the Parquet), with the FITS table's rows and columns.
 - [`ran_after`](#ran_after) - True if the job of event `a` came after the job of event `b`. By PBS job number when both jobs are of the same server (the number grows with every submission, whatever the clocks of the compute nodes say: they differ by minutes, pride 25 Nov and 3 Dec 2026, so event times of two stages can come out in the wrong order); by event time only for jobs of different servers.
 - [`jobnum`](#jobnum) - Numeric PBS job id (`'2539127.pawna'` -&gt; 2539127; -1 if not a number).
@@ -119,6 +124,26 @@ Command line: `verify_run.py <run.conf> [--threads N]`.
 Checks a finished run: snapshots (all outputs, sizes, `pkc_check` of each compressed output in
 parallel), subsamples, Rockstar, consistent-trees, vahc and FITS products, halo counts and P(k) against
 CLASS; writes `state/verify.json` and exits non-zero if a check failed.
+
+## halo_table
+
+```python
+halo_table(P, s, t)
+```
+
+The file of table `t` of snapshot `s`: the Parquet file if there is one, else the FITS file, else None.
+
+## check_parquet_onepass
+
+```python
+check_parquet_onepass(R, ev, P, pl, nh, tree_snaps)
+```
+
+HALO\_FORMAT both|parquet: the Parquet files written by the fits stage (compress\_halo\_outputs.py --format).
+Each kept table is a Parquet file of the one-pass converter (footer key `onepass`), per-halo tables with the
+halo count of the snapshot, the merged tree file with the row count of its header; with both formats the
+FITS file has the same rows and columns. The file contents were checked against the ASCII by the fits stage
+(check\_compressed\_halos.py --format, event fits\_done, checked above).
 
 ## check_parquet
 

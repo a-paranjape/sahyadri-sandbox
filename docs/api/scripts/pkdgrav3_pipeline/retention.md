@@ -32,7 +32,9 @@ usage: retention.py <run.conf> [--list] [--json]     print the resolved plan (an
 - [`kept_subsamples`](#kept_subsamples) - Leading SUBSAMPLES whose sum is KEEP\_SUBSAMPLE\_PCT (ValueError otherwise).
 - [`keep_full_snaps`](#keep_full_snaps) - Rockstar snapshot numbers whose full particle data are kept.
 - [`pct_tag`](#pct_tag) - File tag of a subsample percentage: 3 -&gt; `'s03'`.
-- [`plan`](#plan) - Resolved retention plan (no file system access beyond output\_steps.txt).
+- [`halo_format`](#halo_format) - Format of the halo tables and trees the fits stage writes (run.conf `HALO_FORMAT`): 'fits' (default), 'both' or 'parquet' (Parquet only, written in the same pass; halo\_parquet.py). Anything else is 'fits'.
+- [`parquet_two_step`](#parquet_two_step) - True if the Parquet files come from the separate stage parquet (`PARQUET=1` with `HALO_FORMAT=fits`): a copy of the FITS made by fits\_to\_parquet.py. With HALO\_FORMAT both/parquet the fits stage writes them.
+- [`plan`](#plan) - Resolved retention plan (no file system access beyond output\_steps.txt). `fits` / `parquet`: which formats of the halo tables and trees are kept; `parquet_stage`: stage parquet (copy of the FITS) runs.
 - [`kept_files`](#kept_files) - Every file to archive: [(category, snap or None, source path, path relative to SCRATCH)].
 - [`scales_file`](#scales_file) - consistent-trees' snapshot list of this run: &lt;halo dir&gt;/scales.txt (job\_ctrees.pbs copies it there), else the shared &lt;halo dir&gt;/../scales.txt of older runs (overwritten by every realisation's ctrees stage).
 - [`content_sha`](#content_sha) - SHA-256 of a text file without its '#' comment lines: the cosmology files shared by the realisations carry the time of the set-up that wrote them in a comment, which says nothing about their content.
@@ -95,13 +97,32 @@ pct_tag(p)
 
 File tag of a subsample percentage: 3 -&gt; `'s03'`.
 
+## halo_format
+
+```python
+halo_format(E)
+```
+
+Format of the halo tables and trees the fits stage writes (run.conf `HALO_FORMAT`): 'fits' (default),
+'both' or 'parquet' (Parquet only, written in the same pass; halo\_parquet.py). Anything else is 'fits'.
+
+## parquet_two_step
+
+```python
+parquet_two_step(E)
+```
+
+True if the Parquet files come from the separate stage parquet (`PARQUET=1` with `HALO_FORMAT=fits`):
+a copy of the FITS made by fits\_to\_parquet.py. With HALO\_FORMAT both/parquet the fits stage writes them.
+
 ## plan
 
 ```python
 plan(E)
 ```
 
-Resolved retention plan (no file system access beyond output\_steps.txt).
+Resolved retention plan (no file system access beyond output\_steps.txt). `fits` / `parquet`: which
+formats of the halo tables and trees are kept; `parquet_stage`: stage parquet (copy of the FITS) runs.
 
 ## kept_files
 

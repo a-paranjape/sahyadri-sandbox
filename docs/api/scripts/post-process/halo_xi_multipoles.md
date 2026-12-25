@@ -56,7 +56,7 @@ vg_mean[phi column, mass bin] (mean v_g in km/s, including --pot-amp).
 ## Contents
 
 - [`uniform_from_id`](#uniform_from_id) - uniform [0, 1) from integer ids (splitmix64), as halo\_potential\_profile.py / halo\_potential\_xcorr.py
-- [`read_halos`](#read_halos) - Halos of snapshot `snap` from the FITS tables in `d` (hosts only if `hosts_only`).
+- [`read_halos`](#read_halos) - Halos of snapshot `snap` from the halo tables in `d` (Parquet or FITS, halo\_parquet.table\_path; hosts only if `hosts_only`).
 - [`parse_sbins`](#parse_sbins) - Bin edges from `lin:smin,smax,width` or `log:smin,smax,n` (Mpc/h).
 - [`legendre_bin_integrals`](#legendre_bin_integrals) - int\_{mu\_j}^{mu\_j+1} P\_l(mu) dmu for each l (rows) and mu bin (columns)
 - [`multipoles`](#multipoles) - DD[..., s, mu] -&gt; xi\_l[..., l, s]; npair = ordered (A, B) pairs possible: N\_A N\_B, or N\_A (N\_B - 1) for A = B
@@ -76,7 +76,8 @@ uniform [0, 1) from integer ids (splitmix64), as halo\_potential\_profile.py / h
 read_halos(d, snap, mass_col, hosts_only, phis)
 ```
 
-Halos of snapshot `snap` from the FITS tables in `d` (hosts only if `hosts_only`).
+Halos of snapshot `snap` from the halo tables in `d` (Parquet or FITS, halo\_parquet.table\_path; hosts only
+if `hosts_only`).
 
 Returns a dict: id, m (column `mass_col`), pos (wrapped into the box), vel (km/s), L, a, om, ol (from the
 header) and phi = {column: values matched by halo id, NaN if missing} for the columns `phis`. Exits if the

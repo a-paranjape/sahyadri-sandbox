@@ -55,7 +55,7 @@ halo, read column by column) and per thread nreg x nbins x (2 + 6K) doubles.
 
 - [`pair_lib`](#pair_lib) - halo\_pair\_sums.so from $SAHYADRI\_LIBDIR (setup\_pawna.sh builds it) if it is not older than the source, else built next to this file on first use ($CC, else cc, else gcc-16 ... gcc-10; serial if none supports OpenMP).
 - [`uniform_from_id`](#uniform_from_id) - uniform [0, 1) from integer ids (splitmix64), as halo\_potential\_profile.py
-- [`read_halos`](#read_halos) - Halos of snapshot `snap` from the FITS tables in `d`: positions (wrapped into the box), mass `mass_col`, the potential columns `phis` matched by halo id (NaN if missing), box size L and scale factor a. `hosts_only` keeps pid = -1.
+- [`read_halos`](#read_halos) - Halos of snapshot `snap` from the halo tables in `d` (Parquet `out_<snap>_<table>.parquet` or FITS `.fits.gz`, in `d` or its `parquet/` / `compressed/`; halo\_parquet.table\_path): positions (wrapped into the box), mass `mass_col`, the potential columns `phis` matched by halo id (NaN if missing), box size L and scale factor a. `hosts_only` keeps pid = -1.
 - [`parse_rbins`](#parse_rbins) - Bin edges from `log:rmin,rmax,n` or `lin:rmin,rmax,width` (Mpc/h).
 - [`plan_levels`](#plan_levels) - dilution level per shell: A fraction 2^-l with expected pairs &lt;= target, A halos &gt;= min\_a
 - [`stats`](#stats) - S[..., 6] -&gt; mean\_diff, sf, cov, corr
@@ -84,9 +84,10 @@ uniform [0, 1) from integer ids (splitmix64), as halo\_potential\_profile.py
 read_halos(d, snap, phis, mass_col, hosts_only)
 ```
 
-Halos of snapshot `snap` from the FITS tables in `d`: positions (wrapped into the box), mass
-`mass_col`, the potential columns `phis` matched by halo id (NaN if missing), box size L and scale
-factor a. `hosts_only` keeps pid = -1.
+Halos of snapshot `snap` from the halo tables in `d` (Parquet `out_<snap>_<table>.parquet` or FITS
+`.fits.gz`, in `d` or its `parquet/` / `compressed/`; halo\_parquet.table\_path): positions (wrapped into
+the box), mass `mass_col`, the potential columns `phis` matched by halo id (NaN if missing), box size L and
+scale factor a. `hosts_only` keeps pid = -1.
 
 ## parse_rbins
 
