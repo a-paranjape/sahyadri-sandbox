@@ -138,19 +138,20 @@ def seed_of(r):
 # SIDM (self-interacting dark matter; pkdgrav3 branch sidm of github.com/shadaba/pkdgrav3, tests/sidm/WORKLOG.md).
 # A run with --sidm is named <cosmo><N>_sidm<sigma>[w<w>] (e.g. default2048_sidm1, default2048_sidm10w100): its CDM
 # twin <cosmo><N> with the same realisation has the same seed, hence the same initial conditions and particle IDs.
-# Memory: the SIDM particle carries 40 B of SIDM fields, 12 B acceleration (bSIDMSyncVel), 4 B density, 4 B ball:
-# 96 B against CDM's 36 B (pkdgrav3 "Particles:" log line, both with integer positions, sidm 3728a1df); x 1.1
-# (dExtraStore) = 66 B, + 6 B for the larger cache and domain buffers: SIDM_BPP. Tree nodes are the same (160 B).
-# Checkpoints are the particle records (2 x 2.1e6 particles: CDM 145 MB, SIDM 481 MB with the old 120 B): +60 B.
+# Memory: the SIDM particle carries 24 B of SIDM fields and 12 B acceleration (bSIDMSyncVel): 72 B against CDM's 36 B
+# (pkdgrav3 "Particles:" log line, both with integer positions, sidm 49bfe801); x 1.1 (dExtraStore) = 39.6 B, + 14 B
+# for the start-of-run rates pass, which lists every particle: SIDM_BPP. Measured in the 256^3 L200 pipeline test
+# (tests/sidm WORKLOG 2026-12-25, 2 ranks x 16 threads, /usr/bin/time): max RSS per rank +55.9 B per particle over
+# CDM. Tree nodes are the same (160 B). Checkpoints are the particle records: 72.0 against 36.0 B per particle.
 # Integer positions as for CDM (tests/sidm WORKLOG 2026-12-23: Test 1 bitwise identical; 128^3 P(k) 5.9e-5 from
 # doubles, cores within run-to-run scatter, 5% faster); --no-int-pos for doubles.
-SIDM_BPP = 72
-SIDM_CHK_BPP = 60
+SIDM_BPP = 56
+SIDM_CHK_BPP = 36
 SIDM_DEFAULTS = dict(kappa=0.04, max_grav_steps=16, neighbors=32, pmax=0.1)
 NODE_CORES = dict(swarm=64, pride=20, leap=32, pegasus=32)   # cores per node, for whole-node SIDM simulations
 NODE_MEM_GB = dict(swarm=480, pride=240, leap=175, pegasus=480)
 SITE_MAX_CPUS = dict(swarm=310, leap=340)   # running cores per user (PBS max_run_res): a job cannot exceed it
-SIDM_MEM_MARGIN = 1.2   # memory asked for / estimate (the estimate's 80 B/particle is above the measured 69)
+SIDM_MEM_MARGIN = 1.2   # memory asked for / estimate (the estimate's 56 B per particle: 55.9 measured at 256^3)
 
 
 def fmt_num(x):
