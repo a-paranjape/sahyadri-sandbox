@@ -4,7 +4,8 @@
 # SITES[site]['pkd_sidm'] names (run.conf PKD_IO_ROOT).
 #   bash install_sidm.sh swarm [DIR]    DIR default /user1/$USER/sahyadri_sidm/pkdgrav3_io (work area); production
 #                                       /user1/$USER/sahyadri_pipeline/pkdgrav3_sidm, next to pkdgrav3_io
-#   PKD_COMMIT=<sha>   that commit of the branch, checked out detached (default: the branch head, fast-forwarded)
+#   PKD_COMMIT=<tag or sha>  that release tag (e.g. v3.5.1-sidm.1) or commit of the branch, checked out detached
+#                      (default: the branch head, fast-forwarded)
 #   FORCE=1            rebuild DIR although runs in the site's production scratch (SCR) name it: their restarts would
 #                      get the new binary
 # What it does: clone (or fetch) the branch into DIR/pkdgrav3; link DIR/env to the production conda environment
@@ -12,9 +13,11 @@
 # clone's tools/pegasus/compile_pegasus.sh, the recipe of the production pkdgrav3 (CMake Release,
 # -DTARGET_ARCHITECTURE=$ARCH, the env's compilers and libraries: DIR/build/pkdgrav3, then the snapcomp tools in
 # DIR/build_snapcomp), once more if that fails (cmake on swarm's Lustre /user1 fails at random under load, a retry
-# passes; the failed try's logs go to DIR/build_failed); write DIR/README.txt (commit, compiler, flags) and DIR/install_sidm.<date>.log. A few minutes on the login
-# node (NJ=12). Refuses the production install itself and a DIR whose clone is not the fork; the production install
-# is only read.
+# passes; the failed try's logs go to DIR/build_failed); write DIR/README.txt (release = git describe, commit,
+# compiler, flags) and DIR/install_sidm.<date>.log. A few minutes on the login node (NJ=12). Refuses the production
+# install itself and a DIR whose clone is not the fork or has local changes; stops without README.txt when the binary
+# does not carry the release (git describe, taken by CMake at configure time: the first line of every run's log and
+# code_git in the .pkc headers name it). The production install is only read.
 # A run uses the binary its run.conf names for all its jobs. Update: build a new directory (or this one when no run
 # names it), check it with tests/sidm/swarm/verify_bitwise.pbs of the pkdgrav3 fork, then point SITES pkd_sidm at it;
 # runs set up before keep theirs.
@@ -43,7 +46,9 @@ exec > >(tee -a "$R/install_sidm.$(date +%Y%m%d_%H%M).log") 2>&1
 [ -e "$R/env" ] || ln -s "$PROD/env" "$R/env"
 stamp "== pkdgrav3 ($BRANCH${PKD_COMMIT:+ at $PKD_COMMIT}) in $R on $(hostname)"
 [ -d "$R/pkdgrav3/.git" ] || git clone -q -b "$BRANCH" https://github.com/shadaba/pkdgrav3.git "$R/pkdgrav3"
-git -C "$R/pkdgrav3" fetch -q origin
+git -C "$R/pkdgrav3" fetch -q --tags origin
+[ -z "$(git -C "$R/pkdgrav3" status --porcelain --untracked-files=no)" ] \
+  || die "$R/pkdgrav3 has local changes: the build would not be a commit of the fork"
 if [ -n "${PKD_COMMIT:-}" ]; then
   git -C "$R/pkdgrav3" merge-base --is-ancestor "$PKD_COMMIT" "origin/$BRANCH" \
     || die "$PKD_COMMIT is not on origin/$BRANCH"
@@ -52,13 +57,17 @@ else
   git -C "$R/pkdgrav3" checkout -q "$BRANCH" && git -C "$R/pkdgrav3" merge -q --ff-only "origin/$BRANCH"
 fi
 git -C "$R/pkdgrav3" log -1 --format='pkdgrav3 %h %s'
+D=$(git -C "$R/pkdgrav3" describe --always --dirty --abbrev=12)   # as CMakeLists.txt takes it
+stamp "release (git describe): $D"
 export CONDA_BASE=${CONDA_BASE:-/user1/$USER/miniforge3}
 build() { PKD_IO_ROOT=$R ARCH=$ARCH NJ=${NJ:-12} bash "$R/pkdgrav3/tools/pegasus/compile_pegasus.sh"; }
 build || { stamp "build failed (its logs: $R/build_failed): once more"; mkdir -p "$R/build_failed"
            cp "$R"/build*.log "$R/build_failed/"; build; }
+grep -q -a -F "$D" "$R/build/pkdgrav3" || die "$R/build/pkdgrav3 does not carry $D (configured from another tree?)"
 C=$R/build/CMakeCache.txt
 cat > "$R/README.txt" <<EOT
 SIDM pkdgrav3 install on $SITE, written by install_sidm.sh on $(hostname) $(date '+%F %T')
+  release    $D (git describe: also on the first line of every run's log, and code_git in the .pkc headers)
   pkdgrav3/  github.com/shadaba/pkdgrav3 branch $BRANCH at $(git -C "$R/pkdgrav3" log -1 --format='%h (%ci) %s' | cut -c1-120)
   env        -> $PROD/env (the production conda environment, linked; $("$(sed -n 's/^CMAKE_CXX_COMPILER:FILEPATH=//p' "$C")" --version | head -1))
   build/     pkdgrav3: CMake $(sed -n 's/^CMAKE_BUILD_TYPE:STRING=//p' "$C"), TARGET_ARCHITECTURE=$(sed -n 's/^TARGET_ARCHITECTURE:STRING=//p' "$C") (tools/pegasus/compile_pegasus.sh)
