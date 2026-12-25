@@ -1407,10 +1407,13 @@ CDM one.
 | CDM runs | unchanged: new run.conf files get `DM_MODEL=cdm` and `DPROF=0`, postprocess.sh a `dprof` entry. Compared with run-manager 4326444 (25 Dec 2026): `setup_production.py` for 11 CDM configurations (pawna, swarm, pegasus with GPUs, leap; doubles) gives the same p.par, job scripts, Rockstar and cosmology files; `manager.py` gives the same names and set-up commands for all 107 lines of the production plan; `post_site_conf.py` the same post configuration apart from the comment listing the stages |
 
 Tests on swarm (`tests/sidm/WORKLOG.md` of the fork): CDM and SIDM twins at 256^3 L200 through every stage, sim to
-verify (24–25 Dec); SIDM through `job_sim.pbs` on 3 nodes x 2 ranks, stopped by the wall time and restarted from the
-newest checkpoint, checkpoints pruned, against 2 ranks on one node (25 Dec, job 1803278 and its resume): the
-first 4-min segment ran over the 3 nodes, stopped at its wall time with exit 0, checkpointed and pruned the older
-checkpoints; the full comparison is in the WORKLOG.
+verify (24–25 Dec); SIDM 128^3 L200 through `job_sim.pbs` on 3 nodes x 2 ranks, stopped by a 4-min wall time and
+restarted 3 times from the newest checkpoint (25 Dec, job 1803278 and its resume 1803283): every segment exited 0
+with two checkpoints left, all 11 outputs, the same particle IDs and z = 0 P(k) within 1.2e-3 (k <= 0.96 h/Mpc) of
+the run on 2 ranks of one node. Its SIDM events were 1.2% fewer, within the spread between realizations of this run
+(~1%): one checkpoint restored on 5, 14 and 42 domains (worker threads) gives the same events to 0.1%. A restore
+draws new random numbers (the draws are keyed by the time, which the restore recomputes in its last bits), so a
+restarted run is a different, equally valid realization, not bitwise the uninterrupted one.
 
 ### 20.1 The SIDM install: a deploy of the pkdgrav3 branch `sidm`
 
