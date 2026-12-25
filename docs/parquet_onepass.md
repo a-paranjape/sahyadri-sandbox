@@ -138,3 +138,12 @@ is 3-4 times faster than FITS plus the copy and 20-33 % smaller than the FITS al
 Not done and not claimed: no real full-size tree phase (125 tiles, ~0.5 TB) was run; the 2048^3 timings are extrapolated; the snapshot-100
 ASCII check was pending. Deployment to the site installs (`run-manager`) needs the user's approval and a merge of this branch; nothing was
 merged.
+
+## 7. Default for new runs (25 Dec 2026)
+
+By decision of the user, `setup_production.py` writes `HALO_FORMAT=parquet` into the `run.conf` of every new run (any site). Runs that
+already exist keep their `run.conf` (no `HALO_FORMAT` line = `fits`; pawna r13 = `both`, the pilot). Reason: the first new run
+is much later than the r13 pilot, so problems found in r13 can be fixed before any Parquet-only run starts, and runs started in the
+meantime need no change later. To keep FITS for a run, put `HALO_FORMAT=fits` or `both` in its `run.conf` before the fits stage.
+Consumers that still need FITS (`compare_vpot.py`, notebooks, `ConvertToFITS.py`) must be ported before the first such run reaches
+the fits stage.

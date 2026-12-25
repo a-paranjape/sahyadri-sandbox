@@ -884,8 +884,9 @@ FITS_DELETE_ASCII=0     # keep 0 with the manager: verify reads the .vahc/.tens/
 PARQUET=1
 # HALO_FORMAT (fits stage): fits = FITS only, with PARQUET=1 plus the Parquet copy of stage parquet (as above);
 # both = FITS and Parquet written together in the fits stage (one pass, no stage parquet);
-# parquet = Parquet only (no FITS: 88 instead of 194 bytes per particle of halo products with FITS + Parquet)
-#HALO_FORMAT=fits
+# parquet = Parquet only (no FITS: 88 instead of 194 bytes per particle of halo products with FITS + Parquet).
+# New runs default to parquet (decided 25 Dec 2026); an existing run.conf without the line keeps fits, so set `HALO_FORMAT=fits` or `both` here to override.
+HALO_FORMAT=parquet
 %(potstats)s''' % dict(name=name, now=now, sandbox=SANDBOX, pkd=a.pkd_io_root, codes=a.codes, root=a.root, sdir=sdir, hdir=hdir,
            archive=a.archive, keepz=a.keep_full_z, keeppct=a.keep_pct,
            stem=stem, r=r, N=N, L='%g' % L, nout=len(a_out), sub=SUBSAMPLES,
