@@ -115,8 +115,7 @@ plus read-back. The tile parse is unchanged and is now the main cost. These are 
 
 **Independent check against the ASCII** (test 11): snapshot 5 of r12 (2048^3, the 4 tables written by the one-pass converter with `--format parquet`, 102.6 s wall on 2 cores, 8.9 GB peak):
 `check_compressed_halos.py --format parquet` against the `.trees/.vahc/.tens` ASCII reports **0 failures** (31 s, 7.7 GB); the files also equal
-the production FITS of that snapshot converted by `fits_to_parquet.py` (4 files, 0 bad). Snapshot 100 (job 2540015, needs 45 GB) was still
-queued when this was written; add its result here when it has run.
+the production FITS of that snapshot converted by `fits_to_parquet.py` (4 files, 0 bad). Snapshot 100 (10,390,186 halos, job 2540015, 2 cores, 185 s wall, 25 GB peak) also reports **0 failures**.
 
 **Real job script (test 8, job 2540013, 128^3 fixture, 2 cores):** `job_fits.pbs` returned rc 0 for fits (25 checks), both (43) and parquet (25),
 each `fits_done` event carries `format`, `nfail=0`, and `verify_run.check_parquet_onepass` passes on both Parquet formats (11 files).
