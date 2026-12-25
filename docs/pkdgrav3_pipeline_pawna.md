@@ -1386,3 +1386,28 @@ writes the KEPT_FILES.json checksums when the run has no ARCHIVE. Run phase: "ve
 pride (`expected_s` compares only jobs of the site where the stage runs) and, before the first one, from
 `sites.pride.rs_snap_s = {"2048": 3432}` s per snapshot (pride timing test of 23 Nov) x the batch size x 1.25, instead of
 the 72 h wall time. New swarm/leap runs: run `post_site_conf.py` before `manager.py add`.
+
+## 20. SIDM runs (branch `run-manager-sidm`, 23–25 Dec 2026)
+
+Self-interacting dark matter with pkdgrav3 branch `sidm` of github.com/shadaba/pkdgrav3 (elastic, isotropic
+scattering by Monte Carlo over the exact 32 nearest neighbours; validation and measurements in that fork's
+`tests/sidm/WORKLOG.md`). A plan line with `sidm=<sigma/m>` sets up an SIDM run; the rest of the pipeline is the
+CDM one.
+
+| Item | SIDM run |
+|---|---|
+| Plan options | `sidm=1` ((sigma/m)_0, cm^2/g); `sidm_w=100` (w, km/s: sigma/m = sigma0 / (1 + v^2/w^2)^2); `sidm_kappa`, `sidm_pmax`, `sidm_seed`, `sidm_neighbors`, `sidm_max_grav_steps` (defaults 0.04, 0.1, the IC seed, 32, 16); `dprof=0/1`; `pkd=<install>`; `pkd_par="name = value; ..."`; `int_pos=0` (doubles). Same flags in `setup_production.py` (`--sidm`, `--sidm-w`, ...) |
+| Name and twin | `<cosmo><N>_sidm<sigma>[w<w>]`, e.g. `Sahyadri_L200N2048/default2048_sidm1/r81`. The CDM run of the same realisation (`default2048/r81`) is its twin: same seed, so the same initial conditions and particle IDs |
+| pkdgrav3 | the site's SIDM install (`SITES[site]['pkd_sidm']`): swarm `/user1/shadab/sahyadri_sidm/pkdgrav3_io` (`install_sidm.sh swarm`; sidm 650f8bd6, with the gravity fix of 25 Dec). Other sites have none yet. Do not rebuild it while an SIDM run uses it |
+| p.par | `bDoSIDM`, `dSIDMCrossSection`, `dSIDMVelScale`, `dSIDMTimestepKappa`, `dSIDMMaxGravSteps`, `nSIDMNeighbors`, `dSIDMMaxPairProb` (0.1), `iSIDMSeed`; integer positions as for CDM |
+| Memory | the CDM estimate + 56 B per particle (`SIDM_BPP`; 55.9 measured at 256^3 L200, /usr/bin/time): 2048^3 ~1.18 TB at peak, so whole nodes; one pawna node would hold SIDM up to ~1690^3 |
+| Checkpoints | 72 B per particle (`SIM_CHK_BPP`; CDM 36): 618 GB at 2048^3; the newest 2 kept (`SIM_KEEPCHK`, runs without staging too) |
+| swarm 2048^3 | 3 exclusive nodes x 60 cores, 480 GB each, 2 ranks per node (6 x 30 threads), 72 h jobs, restarts from the newest checkpoint as for CDM. 60 rather than 64 cores (`setup_production.sidm_cores`): 3 x 60 + one CDM simulation (2 x 64) = 308 of the 310 cores a user may run, so the SIDM run and a CDM run of the same account run side by side; with 3 x 64 it would wait until no CDM simulation of the account runs. Cost about 1.12 x a CDM run's core-hours with the same gravity code (256^3 L200: wall 7230 / 6456 s) |
+| Stage dprof | after vahc (`DPROF=1`, default for SIDM; `postprocess dprof` for any run): individual halo profiles of the kept full snapshots, `job_dprof.pbs`. With the twin's profiles also the matched SIDM/CDM ratios: run `postprocess dprof` on the CDM twin first, while its snapshots are on scratch; otherwise run the SIDM run's dprof again later (finished snapshots are skipped, the ratios are added). On pride (POST_SITE): 20 cores, 160 GB, 72 h (`post_site_conf.py` rewrites `DPROF_*`) |
+| CDM runs | unchanged: new run.conf files get `DM_MODEL=cdm` and `DPROF=0`, postprocess.sh a `dprof` entry. Compared with run-manager 4326444 (25 Dec 2026): `setup_production.py` for 11 CDM configurations (pawna, swarm, pegasus with GPUs, leap; doubles) gives the same p.par, job scripts, Rockstar and cosmology files; `manager.py` gives the same names and set-up commands for all 107 lines of the production plan; `post_site_conf.py` the same post configuration apart from the comment listing the stages |
+
+Tests on swarm (`tests/sidm/WORKLOG.md` of the fork): CDM and SIDM twins at 256^3 L200 through every stage, sim to
+verify (24–25 Dec); SIDM through `job_sim.pbs` on 3 nodes x 2 ranks, stopped by the wall time and restarted from the
+newest checkpoint, checkpoints pruned, against 2 ranks on one node (25 Dec, job 1803278 and its resume): the
+first 4-min segment ran over the 3 nodes, stopped at its wall time with exit 0, checkpointed and pruned the older
+checkpoints; the full comparison is in the WORKLOG.
