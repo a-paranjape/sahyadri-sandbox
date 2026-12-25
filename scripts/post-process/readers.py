@@ -684,7 +684,7 @@ class HaloReader(SnapshotReader):
 
 
     ###############################################
-    def prep_halos(self,va=False,ext=False,QE=0.5,massdef='mvir',Npmin=100,keep_subhalos=False,use_fits=False, sorthalos=True, sortdef=None):
+    def prep_halos(self,va=False,ext=False,QE=0.5,massdef='mvir',Npmin=100,keep_subhalos=False,use_fits=False, sorthalos=True, sortdef=None, use_parquet=False):
         """ Reads halo (+ vahc) (+ext propperties only for fits) catalogs for given realisation and snapshot. 
              Cleans catalog by selecting relaxed objects in range max(0,1-QE) <= 2T/|U| <= 1+QE 
              where QE > 0 (default QE=0.5; Bett+07). Use QE=None to skip cleaning.
@@ -693,11 +693,16 @@ class HaloReader(SnapshotReader):
              Returns array of shape (Ndata,3) for positions (Mpc/h); structured array(s) for full halo properties (+ vahc).
              Halos will be sorted by (increasing) massdef.
              use_fits: True then load information from the .fits.gz file otherwise load from the .tree/.vahc files
+             use_parquet: True then load the same information from the Parquet files (out_<snap>_basic/extended/vahc.parquet,
+                 see prep_halos_parquet); takes precedence over use_fits
              sorthalos: if True, sorts the halos based on sortdef. otherwise keeps the ordering like the input file. Default is True
              sortdef: the property of the halo based on which they are sorted. If none, taken to be massdef
         """
         if sortdef is None:
             sortdef=massdef
+
+        if(use_parquet):
+            return self.prep_halos_parquet(va=va,ext=ext,QE=QE,massdef=massdef,Npmin=Npmin,keep_subhalos=keep_subhalos, sorthalos=sorthalos, sortdef=sortdef)
 
         if(use_fits):
             return self.prep_halos_fits(va=va,ext=ext,QE=QE,massdef=massdef,Npmin=Npmin,keep_subhalos=keep_subhalos, sorthalos=sorthalos, sortdef=sortdef)
@@ -784,6 +789,8 @@ class HaloReader(SnapshotReader):
             #make sure mass definition follow the same convention as in the header/fits
             if(massdef[0]=='m'):
                 massdef='M'+massdef[1:]
+            if(sortdef[0]=='m'):      # the FITS column names: Mvir, M200c ... (sortdef 'mvir' found no field)
+                sortdef='M'+sortdef[1:]
 
             if self.verbose:
                 self.print_this("... preparing halo data",self.logfile)
@@ -859,6 +866,94 @@ class HaloReader(SnapshotReader):
     ###############################################
 
 
+    ###############################################
+    def parquet_file(self,kind):
+        """Parquet file of halo table ``kind`` (basic, extended, vahc, tens) of this snapshot: next to the FITS
+        files (``<stem>_<kind>.parquet``) or in a ``parquet/`` directory of the halo directory
+        (``<dir>/parquet/out_<snap>_<kind>.parquet``, the layout of a run's halo directory and of the server)."""
+        stem=self.halo_path + self.halocat_stem
+        cand=[stem + '_' + kind + '.parquet',
+              os.path.join(os.path.dirname(stem),'parquet',os.path.basename(stem) + '_' + kind + '.parquet')]
+        for c in cand:
+            if os.path.isfile(c):
+                return c
+        raise FileNotFoundError('no Parquet table %s (looked for %s)'%(kind,', '.join(cand)))
+
+    ###############################################
+    def prep_halos_parquet(self,va=False,ext=False,QE=0.5,massdef='mvir',Npmin=100,keep_subhalos=False, sorthalos=True, sortdef=None):
+        """ Same as prep_halos_fits, from the Parquet tables (written by compress_halo_outputs.py --format parquet|both
+             or fits_to_parquet.py): the same cuts, the same returned arrays (position array, structured array of the
+             halo properties with the FITS column names, + vahc), only the files differ. Only the columns of the cuts
+             are read for the selection, then the selected rows of the others.
+             Returns (hpos,halos) or (hpos,halos,vahc) with va=True.
+        """
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        if sortdef is None:
+            sortdef=massdef
+        if(massdef[0]=='m'):
+            massdef='M'+massdef[1:]
+        if(sortdef[0]=='m'):
+            sortdef='M'+sortdef[1:]
+        if self.verbose:
+            self.print_this("... preparing halo data (Parquet)",self.logfile)
+
+        basic=pq.read_table(self.parquet_file('basic'),columns=[massdef,'T/|U|','pid'])
+        Nhalos_all=basic.num_rows
+        mmin = self.mpart*Npmin
+        cond_clean = (basic[massdef].to_numpy() >= mmin)
+        if QE is not None:
+            TbyU_max = 0.5*(1+QE)
+            TbyU_min = np.max([0.0,0.5*(1-QE)])
+            tu=basic['T/|U|'].to_numpy()
+            cond_clean = cond_clean & ((tu < TbyU_max) & (TbyU_min < tu))
+        if not keep_subhalos:
+            cond_clean = cond_clean & (basic['pid'].to_numpy() == -1)
+        if self.verbose:
+            self.print_this("... ... using mass definition " + massdef + " > {0:.3e} Msun/h".format(mmin),self.logfile)
+            if QE is not None:
+                self.print_this("... ... only relaxed objects retained with {0:.2f} < 2T/|U| < {1:.2f}"
+                                .format(2*TbyU_min,2*TbyU_max),self.logfile)
+            else:
+                self.print_this("... ... skipping relaxation cleaning",self.logfile)
+            if not keep_subhalos:
+                self.print_this("... ... discarding subhalos",self.logfile)
+        index_clean=np.where(cond_clean)[0]
+        del basic
+
+        def record(kinds):
+            """Rows ``index_clean`` of the tables ``kinds`` as a record array (columns of all of them in order)."""
+            tabs=[pq.read_table(self.parquet_file(k)).take(pa.array(index_clean)) for k in kinds]
+            cols=[(n,t[n].to_numpy()) for t in tabs for n in t.column_names]
+            rec=np.recarray((index_clean.size),dtype=[(n,v.dtype) for n,v in cols])
+            for n,v in cols:
+                rec[n]=v
+            return rec
+
+        halos=record(['basic','extended'] if ext else ['basic'])
+        if self.verbose:
+            self.print_this("... ... kept {0:d} of {1:d} objects in catalog".format(halos.size,Nhalos_all),self.logfile)
+        hpos = np.array([halos['x'],halos['y'],halos['z']])
+        if va:
+            vahc=record(['vahc'])
+
+        hpos = hpos % self.Lbox
+        hpos = hpos.T  # shape (Ntrc,3)
+        del cond_clean
+        gc.collect()
+
+        if (sorthalos is True):
+            if self.verbose:
+                self.print_this("... ... sorting by "+sortdef,self.logfile)
+            sorter = halos[sortdef].argsort()
+            halos = halos[sorter]
+            hpos = hpos[sorter]
+            if va:
+                vahc = vahc[sorter]
+            del sorter
+        gc.collect()
+
+        return (hpos,halos,vahc) if va else (hpos,halos)
     ###############################################
     def calc_Npmin_default(self,grid):
         """Default minimum particle number of a halo for a density grid of size ``grid`` (scaled with the

@@ -18,13 +18,14 @@ SNAPS=${XM_SNAPS:-$((NS - 1))}
 TAG=${XM_TAG:-ximult}
 "$PY" -c "from Corrfunc.theory.DDsmu import DDsmu" 2>/dev/null ||
   { stamp "Corrfunc (fork with signed mu) not installed in $PY: see docs/pkdgrav3_pipeline_pawna.md section 14"; exit 1; }
+TABLES=$HALO_DIR/compressed; [ "${HALO_FORMAT:-fits}" != fits ] && TABLES=$HALO_DIR/parquet   # halo tables: FITS, or Parquet (HALO_FORMAT both|parquet)
 mkdir -p "$HALO_DIR/xcorr"
 rc=0
 for s in ${SNAPS//,/ }; do
   out=$HALO_DIR/xcorr/out_${s}_$TAG.npz
   [ -f "$out" ] && { stamp "skip $out (exists)"; continue; }
   stamp "snapshot $s -> $out"
-  "$PY" "$PP/halo_xi_multipoles.py" "$HALO_DIR/compressed" "$s" "$out" --threads "${NCPUS:-${XM_NCPU:-32}}" ${XM_ARGS:-} || rc=1
+  "$PY" "$PP/halo_xi_multipoles.py" "$TABLES" "$s" "$out" --threads "${NCPUS:-${XM_NCPU:-32}}" ${XM_ARGS:-} || rc=1
 done
 stamp "ximult stage exit $rc"
 exit $rc

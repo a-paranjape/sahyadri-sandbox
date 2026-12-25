@@ -66,31 +66,32 @@ def uniform_from_id(ids, seed=0):
 
 
 def read_halos(d, snap, mass_col, hosts_only, phis):
-    """Halos of snapshot ``snap`` from the FITS tables in ``d`` (hosts only if ``hosts_only``).
+    """Halos of snapshot ``snap`` from the halo tables in ``d`` (Parquet or FITS, halo_parquet.table_path; hosts only
+    if ``hosts_only``).
 
     Returns a dict: id, m (column ``mass_col``), pos (wrapped into the box), vel (km/s), L, a, om, ol (from the
     header) and phi = {column: values matched by halo id, NaN if missing} for the columns ``phis``. Exits if the
     vahc table has no .vpot columns.
     """
-    import fitsio
-    with fitsio.FITS(os.path.join(d, 'out_%s_basic.fits.gz' % snap)) as f:
-        h = f[1].read_header()
-        L = float(h.get('BOXSIZE', h.get('SIM_BOX_SIZE')))
-        a = float(h['SCALE'])
-        om = float(h.get('OMEGA_M', h.get('SIM_OMEGA_M')))
-        ol = float(h.get('OMEGA_L', h.get('SIM_OMEGA_L', 1 - om)))
-        B = {c: f[1][c][:] for c in ['id', 'pid', mass_col, 'x', 'y', 'z', 'vx', 'vy', 'vz']}
+    import halo_parquet as HP
+    fb = HP.table_path(d, snap, 'basic')
+    h = HP.header(fb)
+    L = float(h.get('BOXSIZE', h.get('SIM_BOX_SIZE')))
+    a = float(h['SCALE'])
+    om = float(h.get('OMEGA_M', h.get('SIM_OMEGA_M')))
+    ol = float(h.get('OMEGA_L', h.get('SIM_OMEGA_L', 1 - om)))
+    B = HP.read_table(fb, ['id', 'pid', mass_col, 'x', 'y', 'z', 'vx', 'vy', 'vz'])
     sel = B['pid'] == -1 if hosts_only else np.ones(len(B['id']), bool)
     H = dict(id=B['id'][sel].astype(np.int64), m=B[mass_col][sel].astype(np.float64),
              pos=np.stack([B[c][sel].astype(np.float64) % L for c in 'xyz'], axis=1),
              vel=np.stack([B[c][sel].astype(np.float64) for c in ('vx', 'vy', 'vz')], axis=1),
              L=L, a=a, om=om, ol=ol, phi={})
     if phis:
-        with fitsio.FITS(os.path.join(d, 'out_%s_vahc.fits.gz' % snap)) as f:
-            if not f[1].read_header().get('HAS_VPOT', False):
-                raise SystemExit('out_%s_vahc.fits.gz has no .vpot columns (HAS_VPOT): run vahc with PP_POT=1' % snap)
-            vid = f[1]['haloID'][:].astype(np.int64)
-            V = {c: f[1][c][:].astype(np.float64) for c in phis}
+        fv = HP.table_path(d, snap, 'vahc')
+        if not HP.header(fv).get('HAS_VPOT', False):
+            raise SystemExit('%s has no .vpot columns (HAS_VPOT): run vahc with PP_POT=1' % os.path.basename(fv))
+        vid = HP.read_table(fv, ['haloID'])['haloID'].astype(np.int64)
+        V = {c: v.astype(np.float64) for c, v in HP.read_table(fv, list(phis)).items()}
         o = np.argsort(vid)
         k = np.minimum(np.searchsorted(vid[o], H['id']), len(vid) - 1)
         ok = vid[o][k] == H['id']

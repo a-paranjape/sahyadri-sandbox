@@ -1,6 +1,6 @@
 #!/bin/bash -l
 # Optional stage after fits: halo-halo potential cross-correlation (scripts/post-process/halo_potential_xcorr.py)
-# from $HALO_DIR/compressed/out_<snap>_{basic,vahc}.fits.gz (the vahc file needs the .vpot columns: PP_POT=1).
+# from $HALO_DIR/compressed/out_<snap>_{basic,vahc}.fits.gz (HALO_FORMAT both|parquet: $HALO_DIR/parquet/...parquet) (the vahc file needs the .vpot columns: PP_POT=1).
 #   submit_pipeline.sh <run.conf> --stages xcorr          (or --stages vahc,fits,xcorr)
 # Config (all optional):
 #   XC_SNAPS   snapshots, comma separated; default (or "all"): every snapshot with out_<snap>.vpot, i.e. every output
@@ -22,13 +22,14 @@ esac
 stamp "snapshots: $SNAPS"
 ARGS=${XC_ARGS:-}
 TAG=${XC_TAG:-$(echo "$ARGS" | grep -q 'lin:' && echo lin || echo log)}
+TABLES=$HALO_DIR/compressed; [ "${HALO_FORMAT:-fits}" != fits ] && TABLES=$HALO_DIR/parquet   # halo tables: FITS, or Parquet (HALO_FORMAT both|parquet)
 mkdir -p "$HALO_DIR/xcorr"
 rc=0
 for s in ${SNAPS//,/ }; do
   out=$HALO_DIR/xcorr/out_${s}_xcorr_$TAG.npz
   [ -f "$out" ] && { stamp "skip $out (exists)"; continue; }
   stamp "snapshot $s -> $out"
-  "$PY" "$PP/halo_potential_xcorr.py" "$HALO_DIR/compressed" "$s" "$out" --threads "${NCPUS:-${XC_NCPU:-16}}" $ARGS || rc=1
+  "$PY" "$PP/halo_potential_xcorr.py" "$TABLES" "$s" "$out" --threads "${NCPUS:-${XC_NCPU:-16}}" $ARGS || rc=1
 done
 stamp "xcorr stage exit $rc"
 exit $rc

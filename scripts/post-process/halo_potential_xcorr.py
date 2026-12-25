@@ -99,24 +99,22 @@ def uniform_from_id(ids, seed=0):
 
 
 def read_halos(d, snap, phis, mass_col, hosts_only):
-    """Halos of snapshot ``snap`` from the FITS tables in ``d``: positions (wrapped into the box), mass
-    ``mass_col``, the potential columns ``phis`` matched by halo id (NaN if missing), box size L and scale
-    factor a. ``hosts_only`` keeps pid = -1.
+    """Halos of snapshot ``snap`` from the halo tables in ``d`` (Parquet ``out_<snap>_<table>.parquet`` or FITS
+    ``.fits.gz``, in ``d`` or its ``parquet/`` / ``compressed/``; halo_parquet.table_path): positions (wrapped into
+    the box), mass ``mass_col``, the potential columns ``phis`` matched by halo id (NaN if missing), box size L and
+    scale factor a. ``hosts_only`` keeps pid = -1.
     """
-    import fitsio
-    fb = os.path.join(d, 'out_%s_basic.fits.gz' % snap)
-    fv = os.path.join(d, 'out_%s_vahc.fits.gz' % snap)
-    with fitsio.FITS(fb) as f:
-        h = f[1].read_header()
-        L = float(h.get('BOXSIZE', h.get('SIM_BOX_SIZE')))
-        a = float(h.get('SCALE', np.nan))
-        cols = ['id', 'pid', mass_col, 'x', 'y', 'z']
-        B = {c: f[1][c][:] for c in cols}
-    with fitsio.FITS(fv) as f:
-        if not f[1].read_header().get('HAS_VPOT', False):
-            raise SystemExit('%s has no .vpot columns (HAS_VPOT)' % fv)
-        vid = f[1]['haloID'][:].astype(np.int64)
-        V = {c: f[1][c][:].astype(np.float64) for c in phis}
+    import halo_parquet as HP
+    fb = HP.table_path(d, snap, 'basic')
+    fv = HP.table_path(d, snap, 'vahc')
+    h = HP.header(fb)
+    L = float(h.get('BOXSIZE', h.get('SIM_BOX_SIZE')))
+    a = float(h.get('SCALE', np.nan))
+    B = HP.read_table(fb, ['id', 'pid', mass_col, 'x', 'y', 'z'])
+    if not HP.header(fv).get('HAS_VPOT', False):
+        raise SystemExit('%s has no .vpot columns (HAS_VPOT)' % fv)
+    vid = HP.read_table(fv, ['haloID'])['haloID'].astype(np.int64)
+    V = {c: v.astype(np.float64) for c, v in HP.read_table(fv, list(phis)).items()}
     sel = B['pid'] == -1 if hosts_only else np.ones(len(B['id']), bool)
     ids = B['id'][sel].astype(np.int64)
     o = np.argsort(vid)
