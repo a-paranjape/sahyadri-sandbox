@@ -346,7 +346,8 @@ Source: [job_vprof.pbs](../../scripts/pkdgrav3_pipeline/job_vprof.pbs)
 ```text
 Optional stage after the halo catalogues: stacked potential profiles around halos (volume weighted by default),
 scripts/gadget_pkdgrav3_compare/halo_potential_profile.py on the .pkc snapshots that store the potential and the
-consistent-trees catalogues out_<snap>.trees. Mean, scatter and jackknife error of phi in shells of comoving r
+halo catalogues (HALO_FORMAT=both|parquet: the basic table parquet/out_<snap>_basic.parquet; fits: out_<snap>.trees, else
+compressed/out_<snap>_basic.fits.gz when the ASCII is gone). Mean, scatter and jackknife error of phi in shells of comoving r
 around host halos, per mass bin (the same bins as stage xcorr). Volume weighting: the code's potential is put on a
 grid (local linear fit to the k nearest particles) and the grid points are stacked, so every shell is an average
 over space, not over mass.

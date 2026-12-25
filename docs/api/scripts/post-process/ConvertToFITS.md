@@ -5,7 +5,8 @@
 Source: [ConvertToFITS.py](../../../../scripts/post-process/ConvertToFITS.py)
 
 Convert Rockstar / consistent-trees text outputs to FITS tables (the first FITS converter; the
-pipeline now uses `compress_halo_outputs.py`).
+pipeline now uses `compress_halo_outputs.py`). `convert_parquet` writes the same tables as Parquet (or FITS and
+Parquet) by running `compress_halo_outputs.py`, which is what the pipeline uses (`HALO_FORMAT=parquet`).
 
 ## Contents
 
@@ -13,6 +14,7 @@ pipeline now uses `compress_halo_outputs.py`).
 - [`get_header_dic`](#get_header_dic) - extract the line which has header and file\_type and call the parse header
 - [`out_column_list`](#out_column_list) - gives the list of columns to write given the file type
 - [`Write2FITS`](#write2fits) - This takes the input data and write the relevant properties to FITS file
+- [`convert_parquet`](#convert_parquet) - converts the ascii halos of one snapshot to Parquet tables (fmt 'parquet') or FITS and Parquet ('both') with compress\_halo\_outputs.py (the pipeline's converter, one pass over the text): &lt;outdir&gt;/out\_&lt;snap&gt;\_&lt;type&gt;.parquet, outdir default &lt;indir&gt;/parquet. Returns the output directory.
 - [`convert_fits`](#convert_fits) - converts the ascii halos to fits file
 - [`fits_to_record`](#fits_to_record) - converts a fits file to record array keeping only the index You can keep only selected fields by giving a list as list\_sel\_col If the columns needed is spread over mutiple files then fhandle can be a list of fits handels
 
@@ -47,6 +49,16 @@ Write2FITS(dicIN, datain=np.array([]), outfile='', colTokey={})
 ```
 
 This takes the input data and write the relevant properties to FITS file
+
+## convert_parquet
+
+```python
+convert_parquet(indir='', snap=None, outdir=None, list_output_type=['basic', 'extended', 'vahc'], fmt='parquet', nproc=1)
+```
+
+converts the ascii halos of one snapshot to Parquet tables (fmt 'parquet') or FITS and Parquet ('both') with
+compress\_halo\_outputs.py (the pipeline's converter, one pass over the text): &lt;outdir&gt;/out\_&lt;snap&gt;\_&lt;type&gt;.parquet,
+outdir default &lt;indir&gt;/parquet. Returns the output directory.
 
 ## convert_fits
 

@@ -1,5 +1,6 @@
 """Convert Rockstar / consistent-trees text outputs to FITS tables (the first FITS converter; the
-pipeline now uses ``compress_halo_outputs.py``).
+pipeline now uses ``compress_halo_outputs.py``). ``convert_parquet`` writes the same tables as Parquet (or FITS and
+Parquet) by running ``compress_halo_outputs.py``, which is what the pipeline uses (``HALO_FORMAT=parquet``).
 """
 # Author: Shadab Alam, Feb 2024
 import os
@@ -125,6 +126,23 @@ def Write2FITS(dicIN,datain=np.array([]),outfile='',colTokey={}):
         dicIN['fhandle'][-1].append(dicIN['dataout'][:rowsize])
 
     return dicIN
+
+
+def convert_parquet(indir='',snap=None,outdir=None,list_output_type=['basic','extended','vahc'],fmt='parquet',nproc=1):
+    '''converts the ascii halos of one snapshot to Parquet tables (fmt 'parquet') or FITS and Parquet ('both') with
+    compress_halo_outputs.py (the pipeline's converter, one pass over the text): <outdir>/out_<snap>_<type>.parquet,
+    outdir default <indir>/parquet. Returns the output directory.'''
+    import subprocess
+    import sys
+    here=os.path.dirname(os.path.abspath(__file__))
+    indir=indir.rstrip('/')
+    if(outdir is None):
+        outdir=os.path.join(indir,'parquet')
+    cmd=[sys.executable,os.path.join(here,'compress_halo_outputs.py'),'halos','--indir',indir,
+         '--outdir',os.path.join(indir,'compressed'),'--pqdir',outdir,'--format',fmt,'--snaps',str(snap),
+         '--types',','.join(list_output_type),'--nproc',str(nproc)]
+    subprocess.run(cmd,check=True)
+    return outdir
 
 
 def convert_fits(indir='',rootin='',outdir=None,list_output_type=['basic','extended','vahc'],

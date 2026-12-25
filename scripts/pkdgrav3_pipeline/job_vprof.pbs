@@ -1,7 +1,8 @@
 #!/bin/bash -l
 # Optional stage after the halo catalogues: stacked potential profiles around halos (volume weighted by default),
 # scripts/gadget_pkdgrav3_compare/halo_potential_profile.py on the .pkc snapshots that store the potential and the
-# consistent-trees catalogues out_<snap>.trees. Mean, scatter and jackknife error of phi in shells of comoving r
+# halo catalogues (HALO_FORMAT=both|parquet: the basic table parquet/out_<snap>_basic.parquet; fits: out_<snap>.trees, else
+# compressed/out_<snap>_basic.fits.gz when the ASCII is gone). Mean, scatter and jackknife error of phi in shells of comoving r
 # around host halos, per mass bin (the same bins as stage xcorr). Volume weighting: the code's potential is put on a
 # grid (local linear fit to the k nearest particles) and the grid points are stacked, so every shell is an average
 # over space, not over mass.
@@ -66,8 +67,12 @@ for s in ${SNAPS//,/ }; do
     extra=(--weight "$w")
     [ "$w" = volume ] && extra+=(--target 8192 --vcache "$TMP/out_${s}.vgrid.npy")
     [ -n "${VPROF_SUB:-}" ] && extra+=(--pkc-subsamples "$VPROF_SUB")
-    stamp "snapshot $s (step $step, $w) -> $out"
-    PYTHONPATH=$PP /usr/bin/time -v "$PY" -W ignore "$PROF" pkc "$snap" "$HALO_DIR/out_$s.trees" "$out.tmp.npz" \
+    HALOS=$HALO_DIR/out_$s.trees
+    if [ "${HALO_FORMAT:-fits}" != fits ]; then HALOS=$HALO_DIR/parquet/out_${s}_basic.parquet
+    elif [ ! -f "$HALOS" ]; then HALOS=$HALO_DIR/compressed/out_${s}_basic.fits.gz; fi
+    [ -f "$HALOS" ] || { stamp "no halo catalogue for snapshot $s ($HALOS)"; rc=1; continue; }
+    stamp "snapshot $s (step $step, $w, halos $(basename "$HALOS")) -> $out"
+    PYTHONPATH=$PP /usr/bin/time -v "$PY" -W ignore "$PROF" pkc "$snap" "$HALOS" "$out.tmp.npz" \
         --mbins "$MB" --mass-col mvir --rbins "$RB" --par "$SIM_DIR/p.par" --workers "$W" "${extra[@]}" ${VPROF_ARGS:-} \
         2> "$LOGS/vprof_time.${PBS_JOBID%%.*}.$s.$w.log"
     r=$?

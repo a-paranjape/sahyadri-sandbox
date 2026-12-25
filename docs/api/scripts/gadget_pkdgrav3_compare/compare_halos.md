@@ -7,7 +7,8 @@ Source: [compare_halos.py](../../../../scripts/gadget_pkdgrav3_compare/compare_h
 ```text
 Compare the halo catalogues of a Gadget-4 and a pkdgrav3 run from the same ICs (consistent-trees hlists
 out_<snap>.trees and value-added catalogues out_<snap>.vahc of the Sahyadri pipeline; Rockstar out_<snap>.list
-where there is no hlist).
+where there is no hlist; without either, the basic/extended/vahc tables of the run in Parquet or FITS, read through
+halo_parquet: the directory may be a run's halo directory or its parquet/ or compressed/ directory).
 
 usage: compare_halos.py <gadget_halo_dir> <pkd_halo_dir> <out_dir> --outs 20,50,80,100 [--mbins ...]
 
@@ -23,11 +24,22 @@ Output in out_dir: halo_mf.csv, halo_match.csv, halo_match_out<i>.npz (matched p
 
 ## Contents
 
-- [`read_cat`](#read_cat) - -&gt; dict of arrays (lower-case Rockstar names as in the hlist) or None
+- [`read_tables`](#read_tables) - -&gt; (names, columns dict name -&gt; array, scale a) of snapshot `i` from the basic and extended tables (Parquet or FITS, `halo_parquet.table_path`) in `d` (a halo directory with `parquet/` or `compressed/`, or such a directory itself), or None if there is no basic table. Names as in the hlist header (`Mvir`, `Rvir`, ...).
+- [`read_cat`](#read_cat) - -&gt; dict of arrays (lower-case Rockstar names as in the hlist) or None.
 - [`mf`](#mf) - Mass (or velocity) function: counts per bin, dn/dlog10 m per volume `vol` and its Poisson error.
 - [`match`](#match) - Match Gadget-4 halos `hg` to pkdgrav3 halos `hp` in a periodic box of size `L`.
 - [`pct`](#pct) - Median, 16th and 84th percentiles of the finite values of `x` (NaNs if none).
 - [`main`](#main) - Command line (see `--help`): halo mass and velocity functions of the two codes and the matched-halo ratios per output, written as CSV files to `out_dir`.
+
+## read_tables
+
+```python
+read_tables(d, i)
+```
+
+-&gt; (names, columns dict name -&gt; array, scale a) of snapshot `i` from the basic and extended tables (Parquet or
+FITS, `halo_parquet.table_path`) in `d` (a halo directory with `parquet/` or `compressed/`, or such a
+directory itself), or None if there is no basic table. Names as in the hlist header (`Mvir`, `Rvir`, ...).
 
 ## read_cat
 
@@ -35,7 +47,10 @@ Output in out_dir: halo_mf.csv, halo_match.csv, halo_match_out<i>.npz (matched p
 read_cat(d, i)
 ```
 
--&gt; dict of arrays (lower-case Rockstar names as in the hlist) or None
+-&gt; dict of arrays (lower-case Rockstar names as in the hlist) or None.
+
+Source: `out_<i>.trees` (else `out_<i>.list`) in `d`; if neither exists, the basic and extended tables of
+the snapshot in Parquet or FITS (`kind` 'tables'; a run whose ASCII is gone).
 
 ## mf
 

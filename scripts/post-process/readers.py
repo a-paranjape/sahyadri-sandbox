@@ -642,6 +642,17 @@ class HaloReader(SnapshotReader):
 
     
     ###############################################
+    def convert_halos_parquet(self, list_output_type=['basic','extended','vahc'], fmt='parquet'):
+        '''This reads the raw halos of this snapshot and writes them as Parquet tables (fmt='parquet') or as FITS
+        and Parquet (fmt='both') in <halo dir>/parquet/ with compress_halo_outputs.py (see ConvertToFITS.convert_parquet);
+        read them back with prep_halos(use_parquet=True)
+        '''
+        indir=self.halo_path+self.sim_stem+ '/r'+str(self.real)+'/'
+        return Cfits.convert_parquet(indir=indir,snap=self.snap,list_output_type=list_output_type,fmt=fmt)
+    ###############################################
+
+
+    ###############################################
     def convert_halos_fits(self, list_output_type=['basic','extended','vahc']):
         '''This reads the raw halos and convert them in fits.gz
         we write the .trees in two files called basic and extended and vahc in a seperate file

@@ -47,6 +47,9 @@ ps = PowerSpectrum(grid=grid,Lbox=Lbox,logfile=logfile)
 # move these hard-coded values to a file
 calc_Pk = False
 calc_mf = False
+# halo catalogue for the analyses (not for add_value, which needs the ASCII row order): 'ascii' (.trees), 'fits' or 'parquet'
+# (tables of a run converted with HALO_FORMAT fits|both|parquet); set with the environment variable HALO_SOURCE
+halo_source = os.environ.get('HALO_SOURCE','ascii')
 add_value = False
 add_tens = False # with add_value: also write out_<snap>.tens (tidal tensor components)
 calc_vvf = False
@@ -124,7 +127,7 @@ def do_this_snap(snap):
         # for sahyadri with grid=512, value is 320 particles
 
         mmin = hr.mpart*Npmin
-        hpos,halos = hr.prep_halos(massdef=massdef,QE=QE,Npmin=Npmin)
+        hpos,halos = hr.prep_halos(massdef=massdef,QE=QE,Npmin=Npmin,use_fits=(halo_source=='fits'),use_parquet=(halo_source=='parquet'))
 
     if calc_Pk | add_value:
         delta_dm = ps.density_field(pos)

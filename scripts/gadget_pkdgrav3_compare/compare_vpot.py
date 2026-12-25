@@ -1,6 +1,6 @@
 """
 compare_vpot.py: halo-by-halo comparison of the pipeline's mean particle potential around halos (.vpot columns
-phi_<R> of out_<snap>_vahc.fits.gz, vahc_fast.py) between the Gadget-4 and the pkdgrav3 run of the same ICs.
+phi_<R> of out_<snap>_vahc.parquet or .fits.gz, vahc_fast.py) between the Gadget-4 and the pkdgrav3 run of the same ICs.
 
 Host halos (pid = -1) are matched as in compare_halos.py (mutual nearest centres within 0.5 Rvir_gadget,
 |log10 Mvir ratio| < 0.5). Each code's phi_<R> uses its own halo centre and radius (rs, R200b, Rvir, ...) and
@@ -10,7 +10,8 @@ phi_pkd - phi_gadget in (km/s)^2; with --particles (compare_potential.py's parti
 removing the snapshot's zero-point offset (median of phi_pkd - phi_gadget over all particles; every 5th output).
 
 Usage: compare_vpot.py <gadget compressed dir> <pkd compressed dir> <out.csv> [--box 200] [--particles csv]
-Reads only the FITS files (fitsio); runs on the Mac on copies of out_*_{basic,vahc}.fits.gz.
+Reads the halo tables in either format (halo_parquet.table_path: out_<snap>_{basic,vahc}.parquet, else .fits.gz; the
+directory may be a run's compressed/ or parquet/ directory); runs on the Mac on copies of those files.
 """
 import argparse
 import csv
@@ -19,40 +20,40 @@ import os
 import re
 import sys
 
-import fitsio
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'post-process'))
 from compare_halos import match  # noqa: E402
+import halo_parquet  # noqa: E402
 
 RADII = ['rs', 'R0p5vir', 'R200b', 'Rvir', 'R1p5vir', 'R2R200b', 'R4R200b', 'R6R200b', 'R8R200b',
          'R2Mpch', 'R3Mpch', 'R5Mpch']
 
 
 def read(d, i):
-    """Halos of output ``i`` in directory ``d`` with their .vpot potentials, or None if the FITS files are missing.
+    """Halos of output ``i`` in directory ``d`` with their .vpot potentials, or None if the tables (Parquet or FITS) are missing or have no .vpot columns.
 
     Returns a dict of x, y, z, rvir, mvir, a and one array per radius in ``RADII`` (phi_<radius>, NaN for halos
     without a value), aligned with the basic table.
     """
-    b = os.path.join(d, 'out_%d_basic.fits.gz' % i)
-    v = os.path.join(d, 'out_%d_vahc.fits.gz' % i)
-    if not (os.path.isfile(b) and os.path.isfile(v)):
+    try:
+        b = halo_parquet.table_path(d, i, 'basic')
+        v = halo_parquet.table_path(d, i, 'vahc')
+    except FileNotFoundError:
         return None
-    with fitsio.FITS(b) as f:
-        B = f[1].read(columns=['id', 'pid', 'Mvir', 'Rvir', 'x', 'y', 'z'])
-        a = float(f[1].read_header().get('SCALE', np.nan))
-    with fitsio.FITS(v) as f:
-        if not f[1].read_header().get('HAS_VPOT', False):
-            return None
-        V = f[1].read(columns=['haloID'] + ['phi_' + r for r in RADII])
+    B = halo_parquet.read_table(b, ['id', 'pid', 'Mvir', 'Rvir', 'x', 'y', 'z'])
+    a = float(halo_parquet.header(b).get('SCALE', np.nan))
+    if not halo_parquet.header(v).get('HAS_VPOT', False):
+        return None
+    V = halo_parquet.read_table(v, ['haloID'] + ['phi_' + r for r in RADII])
     host = B['pid'] == -1
-    B = B[host]
+    B = {k: v[host] for k, v in B.items()}
     row = {int(k): j for j, k in enumerate(V['haloID'])}
     idx = np.array([row.get(int(k), -1) for k in B['id']], dtype=np.int64)
     h = dict(x=B['x'], y=B['y'], z=B['z'], rvir=B['Rvir'], mvir=B['Mvir'], a=a)
     for r in RADII:
-        p = np.full(len(B), np.nan)
+        p = np.full(len(B['id']), np.nan)
         p[idx >= 0] = V['phi_' + r][idx[idx >= 0]]
         h[r] = p
     return h
@@ -79,7 +80,8 @@ def main():
     if A.particles:
         for r in csv.DictReader(open(A.particles)):
             off[int(r['out'])] = float(r['offset_median'])
-    outs = sorted(int(re.search(r'out_(\d+)_vahc', p).group(1)) for p in glob.glob(os.path.join(A.gadget_dir, 'out_*_vahc.fits.gz')))
+    outs = sorted({int(re.search(r'out_(\d+)_vahc', p).group(1)) for pat in ('out_*_vahc.fits.gz', 'out_*_vahc.parquet')
+                   for p in glob.glob(os.path.join(A.gadget_dir, pat))})
     rows = []
     for i in outs:
         g, p = read(A.gadget_dir, i), read(A.pkd_dir, i)

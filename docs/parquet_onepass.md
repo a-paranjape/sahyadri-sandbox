@@ -147,3 +147,27 @@ is much later than the r13 pilot, so problems found in r13 can be fixed before a
 meantime need no change later. To keep FITS for a run, put `HALO_FORMAT=fits` or `both` in its `run.conf` before the fits stage.
 Consumers that still need FITS (`compare_vpot.py`, notebooks, `ConvertToFITS.py`) must be ported before the first such run reaches
 the fits stage.
+
+## 8. Consumers ported to Parquet (branch `parquet-consumers`, 25 Dec 2026)
+
+Every script that reads the halo tables or the catalogues of a run now reads Parquet as well as FITS (and, where it did before, the
+ASCII). The rule: Parquet when `HALO_FORMAT` is `both` or `parquet`, else as before.
+
+| Consumer | Change |
+|---|---|
+| xcorr, ximult (`halo_potential_xcorr.py`, `halo_xi_multipoles.py`, `job_xcorr.pbs`, `job_ximult.pbs`) | done earlier (section 2) |
+| `HaloReader.prep_halos(use_parquet=True)` | done earlier; `postprocess.py` takes the halo source from the environment variable `HALO_SOURCE` (`ascii` default, `fits`, `parquet`; not for `add_value`, which needs the ASCII row order) |
+| vprof (`halo_potential_profile.py`, `job_vprof.pbs`) | `read_halos` also reads a basic table (`out_<snap>_basic.parquet` or `.fits.gz`); the job uses `parquet/out_<snap>_basic.parquet` with `HALO_FORMAT` both/parquet, else `out_<snap>.trees`, else `compressed/out_<snap>_basic.fits.gz` when the ASCII is gone |
+| `compare_vpot.py` | reads the basic and vahc tables through `halo_parquet` (either format, directory = a run's halo, `parquet/` or `compressed/` directory); also fixed to keep working with the dict that `read_table` returns |
+| `compare_halos.py` | `read_cat` uses `out_<snap>.trees`/`.list` as before, else the basic, extended and vahc tables (Parquet or FITS); `b1` (stored in the basic table) is found there |
+| `ConvertToFITS.py`, `HaloReader.convert_halos_parquet` | `convert_parquet(indir, snap, ...)` runs `compress_halo_outputs.py` for one snapshot with `--format parquet|both`; the FITS writer stays for old uses |
+| `SahyadriCompression.ipynb` | commented examples for `use_parquet=True` and `convert_halos_parquet()` |
+| web release, verify, archive, retention | already format-aware / Parquet-only (sections 2-3) |
+
+Not touched: `job_compare.pbs` (the Gadget-vs-pkdgrav3 test runs at 32^3-256^3 keep their ASCII catalogues), `old/` scripts, and the
+producers of the ASCII catalogues (vahc, vpot, Rockstar, consistent-trees), which come before the conversion.
+
+Tests: `python3 scripts/post-process/test_consumers_parquet.py` (8 tests, ~20 s): the catalogue of `compare_halos.read_cat` from the
+Parquet tables, the FITS tables and the ASCII is the same; `compare_vpot.read` and its command line give the same result from Parquet and
+FITS; vprof's `read_halos` returns the same id, pid, positions, radius and mass from the hlist, the Parquet and the FITS basic table;
+`convert_parquet` equals the pipeline's tables. Writing them found one bug of the port (`compare_vpot` indexed the table as an array).

@@ -15,7 +15,8 @@ usage:
     kind      gadget   Gadget-4 HDF5: snapshot_<nnn>.hdf5 or the base of snapshot_<nnn>.<i>.hdf5
               pkd      pkdgrav3 HDF5 (snap.<step>)
               pkc      pkdgrav3 compressed snapshot, prefix snap.<step> (needs the potential: dCompPotStep > 0)
-    halos     consistent-trees hlist (out_<snap>.trees) or Rockstar out_<snap>.list
+    halos     consistent-trees hlist (out_<snap>.trees), Rockstar out_<snap>.list, or the basic table of the snapshot
+              (out_<snap>_basic.parquet or .fits.gz; columns id, pid, Mvir, Rvir, x, y, z, ...)
   options:
     --mbins 3e12,1e13,3e13,1e14,1e15  halo mass bin edges (Msun/h; column --mass-col, default mvir)
     --rbins 0.02,50,36                log bins in comoving r (Mpc/h): rmin, rmax, number;
@@ -73,7 +74,7 @@ Output (npz), mass bin b, shell i:
 
 ## Contents
 
-- [`read_halos`](#read_halos) - Read a consistent-trees hlist or Rockstar list into lower-case column arrays.
+- [`read_halos`](#read_halos) - Read a consistent-trees hlist, a Rockstar list or a basic halo table (Parquet or FITS) into lower-case column arrays.
 - [`gadget_files`](#gadget_files) - The HDF5 files of a Gadget-4 snapshot: `path` or `path.<i>.hdf5` in order (exits if none).
 - [`source_info`](#source_info) - -&gt; (box, a, n\_total, units dict, files or PkcSnapshot)
 - [`pkd_selfpot`](#pkd_selfpot) - pkdgrav3 softened self-potential in (km/s)^2 (0 for Gadget-4 or without --par).
@@ -95,7 +96,7 @@ Output (npz), mass bin b, shell i:
 read_halos(path, mass_col)
 ```
 
-Read a consistent-trees hlist or Rockstar list into lower-case column arrays.
+Read a consistent-trees hlist, a Rockstar list or a basic halo table (Parquet or FITS) into lower-case column arrays.
 
 Adds `pid` = -1 for Rockstar lists (no host flag) and `mass` = the column `mass_col`; exits if that
 column is missing.

@@ -25,7 +25,7 @@ job_gadget.pbs                                       submit_pipeline.sh compare3
 | `job_compare.pbs`, `compare_potential.py` | the comparison (numbers only: CSV, JSON, NPZ): potential, positions, velocities |
 | `halo_potential_profile.py` | stacked potential around halos in mass bins (stacks only), r in comoving Mpc/h |
 | `compare_halos.py` | mass and Vmax functions, matched halos, VAHC quantities |
-| `compare_vpot.py` | per-halo pipeline potential (`.vpot` columns of `out_*_vahc.fits.gz`) of matched halos |
+| `compare_vpot.py` | per-halo pipeline potential (`.vpot` columns of `out_*_vahc.parquet` or `.fits.gz`) of matched halos |
 | `../post-process/halo_potential_xcorr.py`, `halo_pair_sums.c` | halo-halo potential cross-correlation between mass bins (below) |
 | `plot_compare.py` | figures from the comparison output (needs matplotlib; run anywhere) |
 | `submit_compare.sh` | submits everything as one PBS chain |

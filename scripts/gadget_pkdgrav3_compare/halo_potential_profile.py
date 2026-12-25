@@ -9,7 +9,8 @@ usage:
     kind      gadget   Gadget-4 HDF5: snapshot_<nnn>.hdf5 or the base of snapshot_<nnn>.<i>.hdf5
               pkd      pkdgrav3 HDF5 (snap.<step>)
               pkc      pkdgrav3 compressed snapshot, prefix snap.<step> (needs the potential: dCompPotStep > 0)
-    halos     consistent-trees hlist (out_<snap>.trees) or Rockstar out_<snap>.list
+    halos     consistent-trees hlist (out_<snap>.trees), Rockstar out_<snap>.list, or the basic table of the snapshot
+              (out_<snap>_basic.parquet or .fits.gz; columns id, pid, Mvir, Rvir, x, y, z, ...)
   options:
     --mbins 3e12,1e13,3e13,1e14,1e15  halo mass bin edges (Msun/h; column --mass-col, default mvir)
     --rbins 0.02,50,36                log bins in comoving r (Mpc/h): rmin, rmax, number;
@@ -78,25 +79,32 @@ import h5py
 import numpy as np
 from scipy.spatial import cKDTree
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'post-process'))
+
 H0 = 100.0
 HALO_GROUP = 2048          # halo centres per KD-tree: bounds the pairs held at once
 
 
 # ------------------------------------------------------------------ halos
 def read_halos(path, mass_col):
-    """Read a consistent-trees hlist or Rockstar list into lower-case column arrays.
+    """Read a consistent-trees hlist, a Rockstar list or a basic halo table (Parquet or FITS) into lower-case column arrays.
 
     Adds ``pid`` = -1 for Rockstar lists (no host flag) and ``mass`` = the column ``mass_col``; exits if that
     column is missing.
     """
-    with open(path) as f:
-        first = f.readline()
-    names = [re.sub(r'\(\d+\)$', '', h) for h in first.lstrip('#').split()]
-    d = np.loadtxt(path, comments='#', ndmin=2)
-    if d.shape[0] == 0 or d.size == 0:
-        h = {k: np.zeros(0) for k in names}
+    if path.endswith('.parquet') or path.endswith('.fits.gz'):   # a halo table of the run (halo_parquet), same rows as the hlist
+        import halo_parquet
+        t = halo_parquet.read_table(path)
+        h = {k: np.asarray(v, dtype=float) for k, v in t.items()}
     else:
-        h = {k: d[:, i] for i, k in enumerate(names)}
+        with open(path) as f:
+            first = f.readline()
+        names = [re.sub(r'\(\d+\)$', '', h) for h in first.lstrip('#').split()]
+        d = np.loadtxt(path, comments='#', ndmin=2)
+        if d.shape[0] == 0 or d.size == 0:
+            h = {k: np.zeros(0) for k in names}
+        else:
+            h = {k: d[:, i] for i, k in enumerate(names)}
     for k in list(h):   # lower-case names throughout (hlists: Mvir, Rvir; Rockstar .list: ID, Mvir, Rvir, X, Y, Z)
         h.setdefault(k.lower(), h[k])
     if 'pid' not in h:  # Rockstar out_*.list: no host/subhalo flag, all treated as hosts

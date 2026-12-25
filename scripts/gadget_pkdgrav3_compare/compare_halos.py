@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compare the halo catalogues of a Gadget-4 and a pkdgrav3 run from the same ICs (consistent-trees hlists
 out_<snap>.trees and value-added catalogues out_<snap>.vahc of the Sahyadri pipeline; Rockstar out_<snap>.list
-where there is no hlist).
+where there is no hlist; without either, the basic/extended/vahc tables of the run in Parquet or FITS, read through
+halo_parquet: the directory may be a run's halo directory or its parquet/ or compressed/ directory).
 
 usage: compare_halos.py <gadget_halo_dir> <pkd_halo_dir> <out_dir> --outs 20,50,80,100 [--mbins ...]
 
@@ -32,24 +33,56 @@ RATIOS = ['mvir', 'M200b', 'vmax', 'conc', 'Spin_Bullock', 'b_to_a', 'c_to_a', '
 VAHC = ['b1', 'lam1_R2R200b', 'lam2_R2R200b', 'lam3_R2R200b', 'lam1_R4R200b', 'lam3_R4R200b']
 
 
+def read_tables(d, i):
+    """-> (names, columns dict name -> array, scale a) of snapshot ``i`` from the basic and extended tables (Parquet or
+    FITS, ``halo_parquet.table_path``) in ``d`` (a halo directory with ``parquet/`` or ``compressed/``, or such a
+    directory itself), or None if there is no basic table. Names as in the hlist header (``Mvir``, ``Rvir``, ...)."""
+    import halo_parquet
+    try:
+        b = halo_parquet.table_path(d, i, 'basic')
+    except FileNotFoundError:
+        return None
+    cols = dict(halo_parquet.read_table(b))
+    names = list(cols)
+    try:
+        e = halo_parquet.table_path(d, i, 'extended')
+        for n, v in halo_parquet.read_table(e).items():
+            if n not in cols:
+                cols[n] = v
+                names.append(n)
+    except FileNotFoundError:
+        pass
+    a = halo_parquet.header(b).get('SCALE', np.nan)
+    return names, cols, float(a) if a is not None else np.nan
+
+
 def read_cat(d, i):
-    """-> dict of arrays (lower-case Rockstar names as in the hlist) or None"""
+    """-> dict of arrays (lower-case Rockstar names as in the hlist) or None.
+
+    Source: ``out_<i>.trees`` (else ``out_<i>.list``) in ``d``; if neither exists, the basic and extended tables of
+    the snapshot in Parquet or FITS (``kind`` 'tables'; a run whose ASCII is gone)."""
     p = os.path.join(d, 'out_%d.trees' % i)
     kind = 'trees'
     if not os.path.exists(p):
         p, kind = os.path.join(d, 'out_%d.list' % i), 'list'
         if not os.path.exists(p):
-            return None
+            T = read_tables(d, i)
+            if T is None:
+                return None
+            kind = 'tables'
     scale = np.nan
-    with open(p) as f:
-        head = f.readline().lstrip('#').split()
-        for l in f:                                   # Rockstar .list / hlist header: '#a = 0.5'
-            if not l.startswith('#'):
-                break
-            m = re.match(r'#\s*a\s*=\s*([0-9.eE+-]+)', l)
-            if m:
-                scale = float(m.group(1))
-    names = [re.sub(r'\(\d+\)$', '', h) for h in head]
+    if kind == 'tables':
+        names, cols, scale = T
+    else:
+        with open(p) as f:
+            head = f.readline().lstrip('#').split()
+            for l in f:                                   # Rockstar .list / hlist header: '#a = 0.5'
+                if not l.startswith('#'):
+                    break
+                m = re.match(r'#\s*a\s*=\s*([0-9.eE+-]+)', l)
+                if m:
+                    scale = float(m.group(1))
+        names = [re.sub(r'\(\d+\)$', '', h) for h in head]
     lower = {n.lower(): k for k, n in enumerate(names)}
     want = {}
     for c in COLS:
@@ -58,20 +91,38 @@ def read_cat(d, i):
         elif c.lower() in lower:
             want[c] = lower[c.lower()]
     # several columns share a name (b_to_a and b_to_a(500c)): the first one is the Mvir definition
-    d_ = np.loadtxt(p, comments='#', usecols=sorted(set(want.values())), ndmin=2)
-    col = {v: k for k, v in enumerate(sorted(set(want.values())))}
-    h = {c: d_[:, col[j]] for c, j in want.items()}
-    n = len(d_)
+    if kind == 'tables':
+        h = {c: np.asarray(cols[names[j]], dtype=float) for c, j in want.items()}
+        n = len(cols[names[0]])
+    else:
+        d_ = np.loadtxt(p, comments='#', usecols=sorted(set(want.values())), ndmin=2)
+        col = {v: k for k, v in enumerate(sorted(set(want.values())))}
+        h = {c: d_[:, col[j]] for c, j in want.items()}
+        n = len(d_)
     if 'pid' not in h:
         h['pid'] = np.full(n, -1.0)
     h['conc'] = h['rvir'] / h['rs'] if 'rs' in h else np.full(n, np.nan)
     h['kind'] = kind
     h['a'] = scale if scale == scale else (float(h['scale'][0]) if 'scale' in h and n else np.nan)
+    vn = vd = None
     v = os.path.join(d, 'out_%d.vahc' % i)
     if os.path.exists(v):
         import halo_table_io   # text or binary (vahc_fast.py)
         vn = halo_table_io.names(v)
         vd = halo_table_io.read(v)
+    elif kind == 'tables':
+        import halo_parquet
+        try:
+            vt = halo_parquet.read_table(halo_parquet.table_path(d, i, 'vahc'))
+            vn = list(vt)
+            vd = np.column_stack([np.asarray(vt[k], dtype=float) for k in vn]) if vn else np.zeros((0, 0))
+        except FileNotFoundError:
+            pass
+    if kind == 'tables':     # b1 etc. are stored in the basic table (same rows as the catalogue)
+        for c in VAHC:
+            if c in cols and c not in h:
+                h[c] = np.asarray(cols[c], dtype=float)
+    if vn is not None:
         row = {int(k): j for j, k in enumerate(vd[:, 0])} if len(vd) else {}
         idx = np.array([row.get(int(k), -1) for k in h['id']])
         for c in VAHC:

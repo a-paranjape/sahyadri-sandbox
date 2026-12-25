@@ -175,6 +175,16 @@ read_this(self, va=False)
 Read (value added) halo catalog for snapshot number 'snap' from realisation 'real'.
 Returns structured array.
 
+### HaloReader.convert_halos_parquet
+
+```python
+convert_halos_parquet(self, list_output_type=['basic', 'extended', 'vahc'], fmt='parquet')
+```
+
+This reads the raw halos of this snapshot and writes them as Parquet tables (fmt='parquet') or as FITS
+and Parquet (fmt='both') in &lt;halo dir&gt;/parquet/ with compress\_halo\_outputs.py (see ConvertToFITS.convert\_parquet);
+read them back with prep\_halos(use\_parquet=True)
+
 ### HaloReader.convert_halos_fits
 
 ```python
