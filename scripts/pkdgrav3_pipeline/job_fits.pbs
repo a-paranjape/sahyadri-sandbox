@@ -3,7 +3,10 @@
 #   $HALO_DIR/out_<snap>.trees/.vahc/.tens -> $HALO_DIR/compressed/out_<snap>_{basic,extended,vahc,tens}.fits.gz
 #   $HALO_DIR/trees/tree_*.dat, locations.dat, forests.list -> $HALO_DIR/compressed/trees/
 # FITS_DELETE_ASCII=1 deletes each ASCII file after its FITS file was written and verified.
-# Restart: rerun; existing FITS files are skipped.
+# HALO_FORMAT (run.conf): fits (default, as before) | both | parquet. parquet/both write the Parquet files in the same pass
+# ($HALO_DIR/parquet/out_<snap>_<table>.parquet, parquet/trees/; halo_parquet.py), so no separate stage parquet is needed;
+# parquet writes no FITS at all. The check afterwards runs on the formats written.
+# Restart: rerun; existing output files are skipped.
 set -u
 source "${PIPE_ENV:?pass -v CONF=...,PIPE_ENV=<repo>/scripts/pkdgrav3_pipeline/pipeline_env.sh}"
 cd "$HALO_DIR" || exit 1
@@ -21,6 +24,8 @@ else
 fi
 mkdir -p "$TMP"; EXIT_HOOK='rm -rf "$TMP"'
 stamp "temporary FITS in $TMP ($(( _need / 1000000000 )) GB needed, $(( ${_free:-0} / 1000000000 )) GB free on /var/tmp)"
+HALO_FORMAT=${HALO_FORMAT:-fits}
+case "$HALO_FORMAT" in fits|both|parquet) ;; *) stamp "HALO_FORMAT=$HALO_FORMAT: must be fits, both or parquet"; exit 1;; esac
 LAST=$(tail -1 "$SIM_DIR/snapnames.txt")
 DEL=; [ "$FITS_DELETE_ASCII" = 1 ] && DEL=--delete-ascii
 WHAT=all; [ -d trees ] || WHAT=halos
@@ -28,10 +33,12 @@ MERGE=; [ "${FITS_MERGE_TREES:-1}" = 1 ] && MERGE=--merge-trees   # several tree
 PKC=(--pkc "$PKC_DIR/snap.$LAST"); ls "$PKC_DIR/snap.$LAST".s*.pkc > /dev/null 2>&1 || PKC=()   # Gadget-4 runs: no .pkc
 # a .vpot newer than its vahc table (post-processing stage vpot): that table is written again with the phi_* columns
 for v in out_*.vpot; do
-  [ -e "$v" ] || continue; t=compressed/${v%.vpot}_vahc.fits.gz
-  [ -f "$t" ] && [ "$v" -nt "$t" ] && { stamp "rewriting $t with the columns of $v"; rm -f "$t"; }
+  [ -e "$v" ] || continue
+  for t in compressed/${v%.vpot}_vahc.fits.gz parquet/${v%.vpot}_vahc.parquet; do
+    [ -f "$t" ] && [ "$v" -nt "$t" ] && { stamp "rewriting $t with the columns of $v"; rm -f "$t"; }
+  done
 done
-"$PY" "$PP/compress_halo_outputs.py" $WHAT --indir "$HALO_DIR" --nproc "$FITS_NPROC" --tmpdir "$TMP" $MERGE \
+"$PY" "$PP/compress_halo_outputs.py" $WHAT --indir "$HALO_DIR" --nproc "$FITS_NPROC" --tmpdir "$TMP" $MERGE --format "$HALO_FORMAT" \
     --rockstar-cfg logs/rockstar.cfg --ctrees-cfg logs/merger_tree.cfg "${PKC[@]}" \
     --meta SIM_STEM="$STEM" --meta SIM_REAL="$REAL" $DEL > "$LOGS/fits.${PBS_JOBID%%.*}.log" 2>&1
 rc=$?
@@ -39,11 +46,11 @@ tail -2 "$LOGS/fits.${PBS_JOBID%%.*}.log"
 if [ -z "$DEL" ]; then  # independent check against the ASCII (impossible once deleted)
   CT=; [ -d trees ] && CT=--trees
   # FITS_CHECK_NPROC snapshots checked at once (2048^3: ~15-30 GB each), the tree check as one more process
-  "$PY" "$PP/check_compressed_halos.py" "$HALO_DIR" $CT --nproc "${FITS_CHECK_NPROC:-4}" > "$LOGS/fits_check.${PBS_JOBID%%.*}.log" 2>&1
+  "$PY" "$PP/check_compressed_halos.py" "$HALO_DIR" $CT --format "$HALO_FORMAT" --nproc "${FITS_CHECK_NPROC:-4}" > "$LOGS/fits_check.${PBS_JOBID%%.*}.log" 2>&1
   rc2=$?; grep -c PASS "$LOGS/fits_check.${PBS_JOBID%%.*}.log" | sed 's/^/checks passed: /'; grep FAIL "$LOGS/fits_check.${PBS_JOBID%%.*}.log"
   [ $rc2 -eq 0 ] || rc=1
 fi
-du -sh compressed
-event fits_done rc="$rc" npass="$(grep -c PASS "$LOGS/fits_check.${PBS_JOBID%%.*}.log" 2>/dev/null)" nfail="$(grep -c FAIL "$LOGS/fits_check.${PBS_JOBID%%.*}.log" 2>/dev/null)" check_log="$LOGS/fits_check.${PBS_JOBID%%.*}.log"
+du -sh compressed parquet 2>/dev/null
+event fits_done rc="$rc" format="$HALO_FORMAT" npass="$(grep -c PASS "$LOGS/fits_check.${PBS_JOBID%%.*}.log" 2>/dev/null)" nfail="$(grep -c FAIL "$LOGS/fits_check.${PBS_JOBID%%.*}.log" 2>/dev/null)" check_log="$LOGS/fits_check.${PBS_JOBID%%.*}.log"
 stamp "FITS stage exit $rc"
 exit $rc

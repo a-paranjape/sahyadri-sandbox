@@ -225,8 +225,10 @@ POST = ['ctrees', 'vahc', 'fits', 'verify']
 
 def post_of(E):
     """Post-processing stages of a run, in order: with PARQUET=1 in run.conf, stage parquet (Parquet copy of the FITS,
-    archived and verified with them) between fits and verify."""
-    return ['ctrees', 'vahc', 'fits', 'parquet', 'verify'] if E.get('PARQUET', '0') == '1' else POST
+    archived and verified with them) between fits and verify. Not with HALO_FORMAT=both|parquet: the fits stage then
+    writes the Parquet files in the same pass (compress_halo_outputs.py --format), there is no copy to make."""
+    onepass = (E.get('HALO_FORMAT') or 'fits').strip().lower() in ('both', 'parquet')
+    return ['ctrees', 'vahc', 'fits', 'parquet', 'verify'] if E.get('PARQUET', '0') == '1' and not onepass else POST
 LOCAL = 'pawna'
 SSH_OPTS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=30', '-o', 'ServerAliveInterval=30',
             '-o', 'ControlMaster=auto', '-o', 'ControlPersist=600']
@@ -243,7 +245,8 @@ def scratch_estimate(E, n_out):
     return int(1.10 * (snaps * 1.15 + chk))
 def archive_estimate(E, plan):
     """Bytes a run's archive will hold (retention plan): full snapshots 10.5 B/particle each, the other outputs at the
-    subsample fractions of that, halo catalogues + trees as FITS 106 B/particle and as Parquet 88 B/particle more,
+    subsample fractions of that, halo catalogues + trees as FITS 106 B/particle and as Parquet 88 B/particle more
+    (HALO_FORMAT=parquet: the Parquet only, no FITS),
     48 B/particle with the checkpoint. Calibrated on today's 512^3 archives (L200/L500/L1000: estimate 55.5 / 54 / 52
     GB, archived 53.0 / 54.1 / 48.9 GB; halo products from L200, the largest)."""
     if not plan:
@@ -251,7 +254,7 @@ def archive_estimate(E, plan):
     n3 = float(E.get('NPART', 0)) ** 3
     nf, no = len(plan['full']), len(plan['outputs'])
     b = 10.5 * n3 * (nf + (no - nf) * sum(plan['subsamples']) / 100.0)
-    b += 106.0 * n3 + (88.0 * n3 if plan.get('parquet') else 0)
+    b += (106.0 * n3 if plan.get('fits', True) else 0) + (88.0 * n3 if plan.get('parquet') else 0)
     if plan.get('checkpoint'):
         b += float(E.get('SIM_CHK_BPP', 48) or 48) * n3
     return int(b)
@@ -3621,7 +3624,7 @@ class Manager:
             # they change kept files, and the archive is read-only once checked
             chains = dict(vpot='vpot,fits,verify', xcorr='xcorr,verify', vprof='vprof,verify',
                           all='vpot,fits,xcorr,vprof,verify')
-            if run.E.get('PARQUET', '0') == '1':      # FITS written again: the Parquet copy too
+            if 'parquet' in post_of(run.E):      # FITS written again: the Parquet copy too (not with HALO_FORMAT both|parquet)
                 chains = {k: v.replace('fits,', 'fits,parquet,') for k, v in chains.items()}
                 # the Parquet copy again, then verify: when verify refused the order of the fits and parquet stages
                 # (event times come from node clocks that differ by minutes); a new parquet job is later by days
@@ -3638,7 +3641,7 @@ class Manager:
             if not D['last'].get('ctrees') or D['last']['ctrees']['status'] != 'done':
                 raise ValueError('%s: the halo catalogues (ctrees) are not finished' % run.name)
             if what in ('xcorr', 'all') and not D['last'].get('fits'):
-                raise ValueError('%s: no FITS tables yet (stage fits)' % run.name)
+                raise ValueError('%s: no halo tables yet (stage fits)' % run.name)
             ids = run.submit(chains[what], [], dict(chain=chains[what], postprocess=what))
             return 'submitted %s' % ', '.join('%s %s' % x for x in ids)
         if act == 'ack':

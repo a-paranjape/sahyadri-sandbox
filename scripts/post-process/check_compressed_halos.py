@@ -8,7 +8,12 @@ Also checks .vahc alignment, readers.py-style access (ConvertToFITS.fits_to_reco
 FitsRow index of locations.fits.gz and forests.fits.gz, and that the headers read back (with the run's
 SIM_STEM, SIM_REAL, SIM_IC_SEED). Run it before deleting any ASCII file.
 
-usage: check_compressed_halos.py <run dir with out_*.trees> [--snaps 0,5,99] [--outdir DIR] [--trees] [--nproc N]
+--format parquet checks the Parquet files of the one-pass converter (compress_halo_outputs.py --format parquet|both,
+halo_parquet.py) the same way against the ASCII (pyarrow instead of fitsio; the DATASUM checks become Parquet page
+checksums, verified while reading); --format both checks both sets.
+
+usage: check_compressed_halos.py <run dir with out_*.trees> [--snaps 0,5,99] [--outdir DIR] [--pqdir DIR] [--format fits|parquet|both]
+                                 [--trees] [--nproc N]
 """
 import argparse
 import itertools
@@ -24,6 +29,90 @@ import compress_halo_outputs as C  # noqa: E402
 import halo_table_io as H  # noqa: E402
 
 bad = 0
+FMT = 'fits'     # 'fits' or 'parquet': the format being checked (a task of --format both runs once for each)
+PREFIX = ''      # '[parquet] ' in the messages of a --format both run
+
+
+class Rows(dict):
+    """Columns of a block of rows, {name: array}; ``len`` is the number of rows (not of columns)."""
+
+    def __len__(self):
+        """Number of rows."""
+        return len(next(iter(self.values()))) if dict.__len__(self) else 0
+
+
+class PqStream:
+    """A Parquet table read sequentially, a chunk of rows at a time, like ``C.StreamTable`` for FITS: ``nrows``,
+    ``left``, ``read(n)`` (columns as {name: array}), ``card(key)`` (header value), ``finish()`` (rows still unread are
+    read, so every page checksum is verified; returns the failures, [] if none)."""
+
+    def __init__(self, path):
+        """Open ``path`` (page checksums verified while reading, if this pyarrow can)."""
+        import pyarrow.parquet as pq
+        import halo_parquet as HP
+        try:
+            self.pf = pq.ParquetFile(path, page_checksum_verification=True)
+        except TypeError:
+            self.pf = pq.ParquetFile(path)
+        self.HP, self.path, self.H = HP, path, HP.header(path)
+        self.nrows = self.left = self.pf.metadata.num_rows
+        self.it = self.pf.iter_batches(batch_size=1 << 20)
+        self.buf = None
+
+    def card(self, key):
+        """Value of header card ``key`` (None if absent)."""
+        return self.H.get(key)
+
+    def read(self, n):
+        """The next ``n`` rows (fewer at the end) as a ``Rows``."""
+        n = min(int(n), self.left)
+        out, got = [], 0
+        while got < n:
+            if self.buf is None or not len(self.buf):
+                b = next(self.it)
+                self.buf = Rows({c: b[c].to_numpy(zero_copy_only=False) if not self.HP.pa.types.is_string(b[c].type)
+                                 else np.array(b[c].to_pylist()) for c in b.schema.names})
+            k = min(n - got, len(self.buf))
+            out.append(Rows({c: v[:k] for c, v in self.buf.items()}))
+            self.buf = Rows({c: v[k:] for c, v in self.buf.items()})
+            got += k
+        self.left -= n
+        if not out:
+            return Rows({c: np.zeros(0) for c in self.pf.schema_arrow.names})
+        return Rows({c: np.concatenate([o[c] for o in out]) for c in out[0]})
+
+    def finish(self):
+        """Read the rest of the file (verifies the page checksums); [] if it read cleanly, else [0]."""
+        try:
+            while self.left:
+                self.read(min(self.left, 1 << 20))
+            for _ in self.it:
+                pass
+        except Exception:  # noqa: BLE001  checksum failure or truncated file
+            return [0]
+        return []
+
+
+def open_stream(out, name):
+    """Stream of the tree file ``name`` (a .fits.gz or .parquet) in ``out``."""
+    p = os.path.join(out, name)
+    return PqStream(p) if p.endswith('.parquet') else C.StreamTable(p)
+
+
+def table_file(out, snap, t):
+    """Path of table ``t`` of snapshot ``snap`` in ``out`` in the format being checked."""
+    return os.path.join(out, 'out_%s_%s.%s' % (snap, t, 'parquet' if FMT == 'parquet' else 'fits.gz'))
+
+
+def load_table(out, snap, t):
+    """The table as {name: array} (every column), FITS via fitsio, Parquet via pyarrow."""
+    p = table_file(out, snap, t)
+    if FMT == 'parquet':
+        import halo_parquet as HP
+        return HP.read_table(p)
+    with fitsio.FITS(p) as f:
+        d = f[1].read()
+    return {c: d[c] for c in d.dtype.names}
 
 
 def ok(cond, msg):
@@ -45,54 +134,63 @@ def same(v, a):
 
 
 def check_snapshot(R, out, snap):
-    """Compare the FITS tables of snapshot ``snap`` in ``out`` with the text outputs in run directory ``R``:
-    row counts, every column, header cards and checksums.
+    """Compare the tables of snapshot ``snap`` in ``out`` (format ``FMT``) with the text outputs in run directory
+    ``R``: row counts, every column, header cards and (FITS) checksums.
     """
     names = C.halo_header_names(os.path.join(R, 'out_%s.trees' % snap), 'trees')
     A = np.loadtxt(os.path.join(R, 'out_%s.trees' % snap), ndmin=2)
     got = {}
     for t in ('basic', 'extended'):
-        with fitsio.FITS(os.path.join(out, 'out_%s_%s.fits.gz' % (snap, t))) as f:
-            d = f[1].read()
-            for c in d.dtype.names:
-                got[c] = d[c]
-    try:  # headers must read back (fitsio) and carry the run identity
-        h = fitsio.read_header(os.path.join(out, 'out_%s_basic.fits.gz' % snap), 1)
+        got.update(load_table(out, snap, t))
+    try:  # headers must read back and carry the run identity
+        if FMT == 'parquet':
+            import halo_parquet as HP
+            h = HP.header(table_file(out, snap, 'basic'))
+        else:
+            h = fitsio.read_header(table_file(out, snap, 'basic'), 1)
         ident = ['%s=%s' % (k, h[k]) for k in ('SIM_STEM', 'SIM_REAL', 'SIM_IC_SEED') if k in h]
-        ok(True, 'out_%s: header readable (%s)' % (snap, ', '.join(ident) or 'no SIM_ cards'))
+        ok(True, '%sout_%s: header readable (%s)' % (PREFIX, snap, ', '.join(ident) or 'no SIM_ cards'))
     except Exception as e:
-        ok(False, 'out_%s: header not readable by fitsio: %s' % (snap, str(e).splitlines()[0]))
-    ok(sorted(set(got) - {'b1'}) == sorted(names), 'out_%s: basic + extended hold every .trees column (%d)' % (snap, len(names)))
+        ok(False, '%sout_%s: header not readable: %s' % (PREFIX, snap, str(e).splitlines()[0]))
+    ok(sorted(set(got) - {'b1'}) == sorted(names), '%sout_%s: basic + extended hold every .trees column (%d)' % (PREFIX, snap, len(names)))
     nb = [c for j, c in enumerate(names) if not same(got[c], A[:, j])]
-    ok(not nb, 'out_%s: %d columns x %d rows equal the ASCII%s' % (snap, len(names), len(A), (' (differ: %s)' % nb) if nb else ''))
+    ok(not nb, '%sout_%s: %d columns x %d rows equal the ASCII%s' % (PREFIX, snap, len(names), len(A), (' (differ: %s)' % nb) if nb else ''))
     vahc = os.path.join(R, 'out_%s.vahc' % snap)
-    if os.path.isfile(vahc) and os.path.isfile(os.path.join(out, 'out_%s_vahc.fits.gz' % snap)):
+    if os.path.isfile(vahc) and os.path.isfile(table_file(out, snap, 'vahc')):
         vn = C.halo_header_names(vahc, 'vahc')
         V = H.read(vahc)   # text or binary
-        with fitsio.FITS(os.path.join(out, 'out_%s_vahc.fits.gz' % snap)) as f:
-            d = f[1].read()
-        nb = [c for c in vn if c not in C.BASIC_COLS and (c not in d.dtype.names or not same(d[c], V[:, vn.index(c)]))]  # .vpot cols: below
+        d = load_table(out, snap, 'vahc')
+        nb = [c for c in vn if c not in C.BASIC_COLS and (c not in d or not same(d[c], V[:, vn.index(c)]))]  # .vpot cols: below
         if 'b1' in vn:
             nb += [] if same(got['b1'], V[:, vn.index('b1')]) else ['b1 (basic)']
-        ok(not nb, 'out_%s: .vahc columns equal the ASCII%s' % (snap, (' (differ: %s)' % nb) if nb else ''))
-        ok(np.array_equal(V[:, vn.index('haloID')], A[:, names.index('id')]), 'out_%s: .vahc rows are the .trees halos in order' % snap)
+        ok(not nb, '%sout_%s: .vahc columns equal the ASCII%s' % (PREFIX, snap, (' (differ: %s)' % nb) if nb else ''))
+        ok(np.array_equal(V[:, vn.index('haloID')], A[:, names.index('id')]), '%sout_%s: .vahc rows are the .trees halos in order' % (PREFIX, snap))
         vpot = os.path.join(R, 'out_%s.vpot' % snap)
         if os.path.isfile(vpot):
             pn = C.halo_header_names(vpot, 'vpot')
             P = H.read(vpot)
-            nb = [c for c in pn if c != 'haloID' and (c not in d.dtype.names or not same(d[c], P[:, pn.index(c)]))]
+            nb = [c for c in pn if c != 'haloID' and (c not in d or not same(d[c], P[:, pn.index(c)]))]
             ok(not nb and np.array_equal(P[:, pn.index('haloID')], A[:, names.index('id')]),
-               'out_%s: .vpot columns (%d) in the vahc file equal the ASCII, rows in order%s' % (
-                   snap, len(pn) - 1, (' (differ: %s)' % nb) if nb else ''))
+               '%sout_%s: .vpot columns (%d) in the vahc file equal the ASCII, rows in order%s' % (
+                   PREFIX, snap, len(pn) - 1, (' (differ: %s)' % nb) if nb else ''))
     tens = os.path.join(R, 'out_%s.tens' % snap)
-    if os.path.isfile(tens) and os.path.isfile(os.path.join(out, 'out_%s_tens.fits.gz' % snap)):
+    if os.path.isfile(tens) and os.path.isfile(table_file(out, snap, 'tens')):
         tn = C.halo_header_names(tens, 'tens')
         V = H.read(tens)
-        with fitsio.FITS(os.path.join(out, 'out_%s_tens.fits.gz' % snap)) as f:
-            d = f[1].read()
-        nb = [c for c in d.dtype.names if not same(d[c], V[:, tn.index(c)])]
-        ok(not nb and len(d) == len(V), 'out_%s: .tens columns equal the ASCII%s' % (snap, (' (differ: %s)' % nb) if nb else ''))
-        ok(np.array_equal(V[:, tn.index('haloID')], A[:, names.index('id')]), 'out_%s: .tens rows are the .trees halos in order' % snap)
+        d = load_table(out, snap, 'tens')
+        nb = [c for c in d if not same(d[c], V[:, tn.index(c)])]
+        ok(not nb and len(next(iter(d.values()))) == len(V),
+           '%sout_%s: .tens columns equal the ASCII%s' % (PREFIX, snap, (' (differ: %s)' % nb) if nb else ''))
+        ok(np.array_equal(V[:, tn.index('haloID')], A[:, names.index('id')]), '%sout_%s: .tens rows are the .trees halos in order' % (PREFIX, snap))
+    if FMT == 'parquet':      # readers.py access: HaloReader.prep_halos(use_parquet=True) reads these files
+        try:
+            import halo_parquet as HP
+            sel = HP.read_table(table_file(out, snap, 'basic'), ['pid'])['pid'] == -1
+            ok(int(sel.sum()) == int((A[:, names.index('pid')] == -1).sum()),
+               '%sout_%s: readers access (host halos of the basic table) works' % (PREFIX, snap))
+        except Exception as e:  # noqa: BLE001
+            ok(False, '%sout_%s: readers access failed: %s' % (PREFIX, snap, e))
+        return
     # readers.py access (prep_halos_fits + ConvertToFITS.fits_to_record)
     try:
         import ConvertToFITS as Cfits
@@ -100,7 +198,7 @@ def check_snapshot(R, out, snap):
         fe = fitsio.FITS(os.path.join(out, 'out_%s_extended.fits.gz' % snap))
         idx = np.where(fb[1]['pid'][:] == -1)[0]
         rec = Cfits.fits_to_record([fb, fe], idx, list_sel_col=None)
-        ok(rec.size == idx.size, 'out_%s: readers.py access (fits_to_record on basic + extended) works' % snap)
+        ok(rec.size == idx.size, '%sout_%s: readers.py access (fits_to_record on basic + extended) works' % (PREFIX, snap))
         fb.close()
         fe.close()
     except ImportError:
@@ -111,15 +209,23 @@ def tree_plan(T, out):
     """[(FITS tree file, [(ASCII tree file, first row, rows or None)])]: one tree_X_Y_Z.fits.gz per tree_X_Y_Z.dat,
     or the merged tree_0_0_0.fits.gz (header MERGED, TILEnnnn cards) holding several."""
     dats = sorted(f for f in os.listdir(T) if f.startswith('tree_') and f.endswith('.dat'))
-    merged = os.path.join(out, C.MERGED_NAME)
+    ext = 'parquet' if FMT == 'parquet' else 'fits.gz'
+    mname = C.MERGED_STEM + '.' + ext
+    merged = os.path.join(out, mname)
     if len(dats) > 1 and os.path.isfile(merged):
-        st = C.StreamTable(merged)
+        st = open_stream(out, mname)
         if st.card('MERGED'):
             tiles = [str(st.card('TILE%04d' % i)).split() for i in range(int(st.card('NTILES') or 0))]
-            st.s.close()
-            return [(C.MERGED_NAME, [(f, int(a), int(n)) for f, a, n, _t in tiles])], dats
+            close_stream(st)
+            return [(mname, [(f, int(a), int(n)) for f, a, n, _t in tiles])], dats
+        close_stream(st)
+    return [(d.replace('.dat', '.' + ext), [(d, 0, None)]) for d in dats], dats
+
+
+def close_stream(st):
+    """Close a FITS (``C.StreamTable``) or Parquet (``PqStream``) stream."""
+    if hasattr(st, 's'):
         st.s.close()
-    return [(d.replace('.dat', '.fits.gz'), [(d, 0, None)]) for d in dats], dats
 
 
 def ascii_tree_chunks(path, nskip, ncol, chunk):
@@ -136,6 +242,16 @@ def ascii_tree_chunks(path, nskip, ncol, chunk):
                 yield np.loadtxt(rows, ndmin=2).reshape(len(rows), ncol)
 
 
+def load_aux(out, name):
+    """locations / forests of the format being checked as {name: array}."""
+    if FMT == 'parquet':
+        import halo_parquet as HP
+        return HP.read_table(os.path.join(out, name + '.parquet'))
+    with fitsio.FITS(os.path.join(out, name + '.fits.gz')) as f:
+        d = f[1].read()
+    return {c: d[c] for c in d.dtype.names}
+
+
 def check_trees(T, out, chunk=1000000):
     """Every tree file against the ASCII, both read a chunk at a time (memory bounded: the tree files of a 2048^3 run
     hold ~1e9 rows); the FITS file through C.StreamTable (its DATASUMs checked too). Then locations (FitsRow,
@@ -149,7 +265,7 @@ def check_trees(T, out, chunk=1000000):
         if not os.path.isfile(p):
             ok(False, '%s missing' % fits)
             continue
-        st = C.StreamTable(p)
+        st = open_stream(out, fits)
         roots, starts, lens = [], [], []
         for name, first, nrows in tiles:
             cols, _, nskip, ntrees = C.parse_tree_header(os.path.join(T, name))
@@ -163,7 +279,7 @@ def check_trees(T, out, chunk=1000000):
                     nb.add('(rows)')
                     break
                 nb |= {c for j, c in enumerate(cols) if not same(d[c], A[:, j])}
-                r = d['Tree_root_ID'].astype(np.int64)
+                r = np.asarray(d['Tree_root_ID']).astype(np.int64)
                 new = np.flatnonzero(np.r_[True, r[1:] != r[:-1]])
                 for k, i in enumerate(new):
                     j = new[k + 1] if k + 1 < len(new) else len(r)
@@ -178,16 +294,18 @@ def check_trees(T, out, chunk=1000000):
                 name, n, len(cols), ntrees, (' (differ: %s)' % sorted(nb)) if nb else ''))
         rest = st.left
         bad_sum = st.finish()
-        ok(rest == 0 and not bad_sum, '%s: no rows beyond the ASCII (%d), DATASUM of every HDU%s' % (
-            fits, rest, (' (differs in HDU %s)' % bad_sum) if bad_sum else ''))
+        ok(rest == 0 and not bad_sum, '%s: no rows beyond the ASCII (%d), %s%s' % (
+            fits, rest, 'page checksums' if FMT == 'parquet' else 'DATASUM of every HDU',
+            (' (differs in HDU %s)' % bad_sum) if bad_sum else ''))
         runs[fits] = (np.array(roots, np.int64), np.array(starts, np.int64), np.array(lens, np.int64))
-    with fitsio.FITS(os.path.join(out, 'locations.fits.gz')) as f:
-        L = f[1].read()
-    ff = (L['FitsFile'] if 'FitsFile' in L.dtype.names else
-          np.char.replace(L['Filename'].astype('S'), b'.dat', b'.fits.gz'))
+    L = load_aux(out, 'locations')
+    ff = (L['FitsFile'] if 'FitsFile' in L else
+          np.char.replace(np.asarray(L['Filename']).astype('S'), b'.dat', b'.parquet' if FMT == 'parquet' else b'.fits.gz'))
     good, ntree = True, 0
     for fits, (roots, starts, lens) in runs.items():
-        sel = np.char.strip(ff.astype('S')) == fits.encode()
+        # locations made by a --format both run name the FITS file; accept the Parquet name of the same tree file
+        names_ok = {fits.encode(), fits.replace('.parquet', '.fits.gz').encode()}
+        sel = np.isin(np.char.strip(np.asarray(ff).astype('S')), list(names_ok))
         o = np.argsort(starts)
         i = np.searchsorted(starts[o], L['FitsRow'][sel])
         i = np.clip(i, 0, max(len(o) - 1, 0))
@@ -197,9 +315,9 @@ def check_trees(T, out, chunk=1000000):
                      and np.all((nr < 0) | (lens[j] == nr)))
         good &= int(sel.sum()) == len(roots)        # every run of Tree_root_ID is one tree of locations
         ntree += int(sel.sum())
-    ok(good and ntree == len(L), 'locations: FitsRow/FitsRows select exactly each tree (%d trees)' % len(L))
-    with fitsio.FITS(os.path.join(out, 'forests.fits.gz')) as f:
-        Fo = f[1].read()
+    nloc = len(L['TreeRootID'])
+    ok(good and ntree == nloc, 'locations: FitsRow/FitsRows select exactly each tree (%d trees)' % nloc)
+    Fo = load_aux(out, 'forests')
     FA = np.loadtxt(os.path.join(T, 'forests.list'), dtype=np.int64, ndmin=2)
     ok(np.array_equal(Fo['TreeRootID'], FA[:, 0]) and np.array_equal(Fo['ForestID'], FA[:, 1]), 'forests equal the ASCII')
 
@@ -209,7 +327,9 @@ def _task(task):
     global bad
     import contextlib
     import io
-    kind, rundir, out, snap = task
+    global FMT, PREFIX
+    kind, rundir, out, snap, FMT, both = task
+    PREFIX = '[%s] ' % FMT if both else ''
     bad, buf = 0, io.StringIO()
     with contextlib.redirect_stdout(buf):
         try:
@@ -229,16 +349,22 @@ def main():
     global bad
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('rundir')
-    ap.add_argument('--outdir')
+    ap.add_argument('--outdir', help='FITS directory (default <rundir>/compressed)')
+    ap.add_argument('--pqdir', help='Parquet directory (default <rundir>/parquet)')
+    ap.add_argument('--format', choices=['fits', 'parquet', 'both'], default='fits', help='files to check')
     ap.add_argument('--snaps', default='all')
     ap.add_argument('--trees', action='store_true', help='also check <rundir>/trees against <outdir>/trees')
     ap.add_argument('--nproc', type=int, default=1,
                     help='snapshots checked in parallel (the tree check runs as one more task); memory per process '
                          'is about one snapshot: its .trees parsed as float64 (2048^3: ~15-30 GB)')
     a = ap.parse_args()
-    out = a.outdir or os.path.join(a.rundir, 'compressed')
-    tasks = ([('trees', a.rundir, out, None)] if a.trees else []) + \
-            [('snap', a.rundir, out, s) for s in C.select_snaps(a.rundir, a.snaps)]
+    outs = {'fits': a.outdir or os.path.join(a.rundir, 'compressed'), 'parquet': a.pqdir or os.path.join(a.rundir, 'parquet')}
+    fmts = ['fits', 'parquet'] if a.format == 'both' else [a.format]
+    tasks = []
+    for fm in fmts:
+        o = outs[fm]
+        tasks += ([('trees', a.rundir, o, None, fm, a.format == 'both')] if a.trees else []) + \
+                 [('snap', a.rundir, o, s, fm, a.format == 'both') for s in C.select_snaps(a.rundir, a.snaps)]
     if a.nproc <= 1 or len(tasks) <= 1:
         res = map(_task, tasks)
     else:

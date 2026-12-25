@@ -125,15 +125,31 @@ def pct_tag(p):
     return 's%02d' % int(round(p))
 
 
+def halo_format(E):
+    """Format of the halo tables and trees the fits stage writes (run.conf ``HALO_FORMAT``): 'fits' (default),
+    'both' or 'parquet' (Parquet only, written in the same pass; halo_parquet.py). Anything else is 'fits'."""
+    f = (E.get('HALO_FORMAT') or 'fits').strip().lower()
+    return f if f in ('fits', 'both', 'parquet') else 'fits'
+
+
+def parquet_two_step(E):
+    """True if the Parquet files come from the separate stage parquet (``PARQUET=1`` with ``HALO_FORMAT=fits``):
+    a copy of the FITS made by fits_to_parquet.py. With HALO_FORMAT both/parquet the fits stage writes them."""
+    return E.get('PARQUET', '0') == '1' and halo_format(E) == 'fits'
+
+
 def plan(E):
-    """Resolved retention plan (no file system access beyond output_steps.txt)."""
+    """Resolved retention plan (no file system access beyond output_steps.txt). ``fits`` / ``parquet``: which
+    formats of the halo tables and trees are kept; ``parquet_stage``: stage parquet (copy of the FITS) runs."""
     P = paths(E)
     outs = planned_outputs(E, P)
     full = keep_full_snaps(E, outs)
     subs = kept_subsamples(E)
     tables = [t.strip() for t in E.get('KEEP_HALO_TABLES', '').split(',') if t.strip()]
     return dict(outputs=outs, full=full, subsamples=subs, subsample_pct=sum(subs), tables=tables,
-                trees=E.get('KEEP_TREES', '1') == '1', parquet=E.get('PARQUET', '0') == '1', checkpoint=E.get('KEEP_CHECKPOINT', '0') == '1',
+                trees=E.get('KEEP_TREES', '1') == '1', parquet=E.get('PARQUET', '0') == '1' or halo_format(E) != 'fits',
+                fits=halo_format(E) != 'parquet', halo_format=halo_format(E), parquet_stage=parquet_two_step(E),
+                checkpoint=E.get('KEEP_CHECKPOINT', '0') == '1',
                 full_z=[(s, outs[s][3]) for s in full], paths=P)
 
 

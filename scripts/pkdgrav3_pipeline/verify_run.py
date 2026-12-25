@@ -14,10 +14,13 @@ Checks (failures block the archive; warnings are reported only):
   vahc        .vahc (and .tens with PP_TENS=1, .vpot with PP_POT=1 where the .pkc store the potential): as many rows
               as halos (basic FITS table rows; .trees text only without that table), the same halo IDs in the same
               order in all of them (row-by-row equality with the .trees: the fits stage's check, required below)
-  fits        the fits stage ended with 0 check failures after the last vahc; every kept FITS table and the
-              tree FITS present and non-empty
-  parquet     (PARQUET=1) every kept FITS file has its Parquet copy (stage parquet, after the last fits, passed its
-              DATASUM and read-back checks), made from the current FITS file, with its rows and columns
+  fits        the fits stage ended with 0 check failures after the last vahc, in the format of HALO_FORMAT; every kept
+              table (FITS, Parquet or both) and the trees present and non-empty
+  parquet     (PARQUET=1, two-step) every kept FITS file has its Parquet copy (stage parquet, after the last fits,
+              passed its DATASUM and read-back checks), made from the current FITS file, with its rows and columns;
+              (HALO_FORMAT=both|parquet, one pass) every kept table and the trees exist as Parquet files written by the
+              one-pass converter (footer 'onepass'), per-halo tables with the halo count, the merged tree with its
+              NROWS; with both formats the FITS and Parquet row and column counts agree
   halos       halo counts per snapshot (warning when they jump by more than a factor 1.5 between neighbours)
   pk          (PP_PK=1) every output's matter P(k) against CLASS: absolute and growth ratios, CLASS vs the IC
               table, halo bias (pk_check.py); writes <halo dir>/pk/pk_summary.png
@@ -231,18 +234,20 @@ def main():
         c['info']['n_with_trees'] = len(tree_snaps)
     td = os.path.join(P['halo'], 'trees')
     tf = os.path.join(P['halo'], 'compressed', 'trees')
+    tp = os.path.join(P['halo'], 'parquet', 'trees')
     for n in ('locations', 'forests'):
-        if not (glob.glob(os.path.join(td, n + '*')) or glob.glob(os.path.join(tf, n + '*'))):
-            R.fail('ctrees', 'no trees/%s* (ASCII or FITS)' % n)
-    if not (glob.glob(os.path.join(td, 'tree_*.dat')) or glob.glob(os.path.join(tf, 'tree_*.fits*'))):
-        R.fail('ctrees', 'no tree_* files (ASCII or FITS)')
+        if not (glob.glob(os.path.join(td, n + '*')) or glob.glob(os.path.join(tf, n + '*')) or glob.glob(os.path.join(tp, n + '*'))):
+            R.fail('ctrees', 'no trees/%s* (ASCII, FITS or Parquet)' % n)
+    if not (glob.glob(os.path.join(td, 'tree_*.dat')) or glob.glob(os.path.join(tf, 'tree_*.fits*'))
+            or glob.glob(os.path.join(tp, 'tree_*.parquet'))):
+        R.fail('ctrees', 'no tree_* files (ASCII, FITS or Parquet)')
     # ------------------------------------------------------------ vahc / tens / vpot  and halo counts
-    # The halo count of a snapshot is the row count of its basic FITS table (header only; the fits stage checked that
+    # The halo count of a snapshot is the row count of its basic table (Parquet or FITS) (header only; the fits stage checked that
     # table against the .trees row by row, and that every .vahc/.tens/.vpot row is the .trees halo in order). The
     # .trees text is parsed only when that table is missing (2048^3: ~16 GB of text per snapshot). Here: every
     # catalogue present, as many rows as halos, and the same halo IDs in .vahc, .tens and .vpot.
     try:
-        import fits_to_parquet as f2p
+        import halo_parquet as f2p       # table_rows of a FITS or Parquet file
     except ImportError:          # no pyarrow here: counts from the .trees text
         f2p = None
     c = R.check('vahc')
@@ -250,7 +255,7 @@ def main():
     nh, from_text = {}, []
     for s in tree_snaps:
         tr = os.path.join(P['halo'], 'out_%d.trees' % s)
-        fb = os.path.join(P['halo'], 'compressed', 'out_%d_basic.fits.gz' % s)
+        fb = halo_table(P, s, 'basic')
         tid = None
         try:
             nh[s] = int(f2p.table_rows(fb)[0])   # AttributeError without f2p
@@ -297,37 +302,45 @@ def main():
         if int(last.get('rc', 1)) != 0 or int(last.get('nfail', 1) or 0) != 0:
             R.fail('fits', 'last fits stage (job %s): rc %s, %s check failures (%s)' % (
                 last['job'], last.get('rc'), last.get('nfail'), last.get('check_log')))
+        if (last.get('format') or 'fits') != pl['halo_format']:      # events of before HALO_FORMAT have no format: fits
+            R.fail('fits', 'last fits stage (job %s) wrote format %s, run.conf HALO_FORMAT is %s' % (
+                last['job'], last.get('format') or 'fits', pl['halo_format']))
         # a value-added catalogue newer than its FITS table (a vahc rerun that only added .pk files changes nothing
         # here). On Lustre a file's mtime is the writing node's clock, and nodes disagree (pride, 25 Nov 2026: -383 s
         # to +85 s against the login node), so only a difference beyond VF_CLOCK_SLACK_S (default 900 s) counts: a
         # real vahc rerun after fits is later by at least the length of a vahc job
         slack = float(os.environ.get('VF_CLOCK_SLACK_S', '900') or 900)
-        comp_ = os.path.join(P['halo'], 'compressed')
         newer = []
         for s in tree_snaps:
-            ft = os.path.join(comp_, 'out_%d_vahc.fits.gz' % s)
+            ft = halo_table(P, s, 'vahc')
             for kind in ('vahc', 'tens', 'vpot'):
                 f = os.path.join(P['halo'], 'out_%d.%s' % (s, kind))
-                if os.path.isfile(f) and os.path.isfile(ft) and os.path.getmtime(f) > os.path.getmtime(ft) + slack:
+                if os.path.isfile(f) and ft and os.path.getmtime(f) > os.path.getmtime(ft) + slack:
                     newer.append('out_%d.%s' % (s, kind))
         if newer:
-            R.fail('fits', '%d catalogues newer than their FITS tables by more than %.0f s (vahc ran again after fits?): %s'
+            R.fail('fits', '%d catalogues newer than their tables by more than %.0f s (vahc ran again after fits?): %s'
                    % (len(newer), slack, ', '.join(newer[:5])))
         c['info']['job'] = last['job']
         c['info']['npass'] = last.get('npass')
     comp = os.path.join(P['halo'], 'compressed')
+    pqd = os.path.join(P['halo'], 'parquet')
+    wrote = [('compressed', 'fits.gz', 'fits*')] * bool(pl['fits']) + [('parquet', 'parquet', 'parquet')] * bool(pl['halo_format'] != 'fits')
     for s in tree_snaps:
         for t in pl['tables']:
-            f = os.path.join(comp, 'out_%d_%s.fits.gz' % (s, t))
-            if not os.path.isfile(f) or os.path.getsize(f) == 0:
-                R.fail('fits', 'missing or empty %s' % os.path.relpath(f, P['halo']))
+            for sub, ext, _g in wrote:
+                f = os.path.join(P['halo'], sub, 'out_%d_%s.%s' % (s, t, ext))
+                if not os.path.isfile(f) or os.path.getsize(f) == 0:
+                    R.fail('fits', 'missing or empty %s' % os.path.relpath(f, P['halo']))
     if pl['trees']:
-        for n in ('locations', 'forests', 'tree_'):
-            if not glob.glob(os.path.join(comp, 'trees', n + '*.fits*')):
-                R.fail('fits', 'no compressed/trees/%s*.fits*' % n)
-    # ------------------------------------------------------------ parquet (PARQUET=1)
-    if pl.get('parquet'):
+        for sub, _e, g in wrote:
+            for n in ('locations', 'forests', 'tree_'):
+                if not glob.glob(os.path.join(P['halo'], sub, 'trees', n + '*.' + g)):
+                    R.fail('fits', 'no %s/trees/%s*.%s' % (sub, n, g))
+    # ------------------------------------------------------------ parquet
+    if pl.get('parquet_stage'):                       # PARQUET=1: the copy made by stage parquet
         check_parquet(R, ev, P, pl, comp)
+    elif pl.get('parquet'):                           # HALO_FORMAT both|parquet: written in the fits stage
+        check_parquet_onepass(R, ev, P, pl, nh, tree_snaps)
     # ------------------------------------------------------------ power spectra (pk_check.py)
     if E.get('PP_PK', '1') == '1':
         import pk_check
@@ -356,6 +369,86 @@ def main():
     print('verify %s in %.0f s -> %s' % ('PASSED' if R.ok() else 'FAILED', time.time() - t0,
                                          os.path.join(P['state'], 'verify.json')))
     sys.exit(0 if R.ok() else 1)
+
+
+def halo_table(P, s, t):
+    """The file of table ``t`` of snapshot ``s``: the Parquet file if there is one, else the FITS file, else None."""
+    for sub, ext in (('parquet', 'parquet'), ('compressed', 'fits.gz')):
+        f = os.path.join(P['halo'], sub, 'out_%d_%s.%s' % (s, t, ext))
+        if os.path.isfile(f):
+            return f
+    return None
+
+
+def check_parquet_onepass(R, ev, P, pl, nh, tree_snaps):
+    """HALO_FORMAT both|parquet: the Parquet files written by the fits stage (compress_halo_outputs.py --format).
+    Each kept table is a Parquet file of the one-pass converter (footer key ``onepass``), per-halo tables with the
+    halo count of the snapshot, the merged tree file with the row count of its header; with both formats the
+    FITS file has the same rows and columns. The file contents were checked against the ASCII by the fits stage
+    (check_compressed_halos.py --format, event fits_done, checked above)."""
+    import pyarrow.parquet as pq
+    import halo_parquet as HP
+    c = R.check('parquet')
+    fe = sorted([e for e in ev if e.get('ev') == 'fits_done'], key=lambda e: jobnum(e['job']))
+    if fe:
+        c['info']['job'] = fe[-1]['job']
+    pqd = os.path.join(P['halo'], 'parquet')
+    comp = os.path.join(P['halo'], 'compressed')
+    both = pl['halo_format'] == 'both'
+    n_ok, nb = 0, 0
+
+    def look(dst, rows=None):
+        """Footer of ``dst``: one-pass file, rows (if given) equal; with FITS also the same shape. True if fine."""
+        nonlocal n_ok, nb
+        rel = os.path.relpath(dst, P['halo'])
+        if not os.path.isfile(dst):
+            R.fail('parquet', 'no %s' % rel)
+            return False
+        try:
+            md = pq.read_metadata(dst)
+            m = md.metadata or {}
+            if m.get(b'onepass') != b'1':
+                R.fail('parquet', '%s was not written by the one-pass converter (no footer key onepass)' % rel)
+                return False
+            if rows is not None and md.num_rows != rows:
+                R.fail('parquet', '%s: %d rows, %d halos in the basic table' % (rel, md.num_rows, rows))
+                return False
+            if md.num_rows != int(m.get(b'nrows', b'-1')):
+                R.fail('parquet', '%s: footer nrows %s differs from the %d rows in the file' % (rel, m.get(b'nrows'), md.num_rows))
+                return False
+            if both:
+                fits = os.path.join(comp, os.path.relpath(dst, pqd)[:-len('.parquet')] + '.fits.gz')
+                if os.path.isfile(fits):
+                    fr, fc = HP.table_rows(fits)
+                    if (fr, fc) != (md.num_rows, md.num_columns):
+                        R.fail('parquet', '%s: %d x %d, the FITS file %d x %d' % (rel, md.num_rows, md.num_columns, fr, fc))
+                        return False
+            n_ok += 1
+            nb += os.path.getsize(dst)
+            return True
+        except Exception as e:  # noqa: BLE001
+            R.fail('parquet', '%s unreadable: %s' % (rel, e))
+            return False
+
+    for s in tree_snaps:
+        for t in pl['tables']:
+            look(os.path.join(pqd, 'out_%d_%s.parquet' % (s, t)), nh.get(s))
+    if pl['trees']:
+        for n in ('locations', 'forests'):
+            look(os.path.join(pqd, 'trees', n + '.parquet'))
+        trees = sorted(glob.glob(os.path.join(pqd, 'trees', 'tree_*.parquet')))
+        if not trees:
+            R.fail('parquet', 'no parquet/trees/tree_*.parquet')
+        for f in trees:
+            if look(f):
+                h = HP.header(f)
+                if 'NROWS' in h and int(h['NROWS']) != pq.read_metadata(f).num_rows:
+                    R.fail('parquet', 'parquet/trees/%s: header NROWS %s, %d rows' % (os.path.basename(f), h['NROWS'],
+                                                                                       pq.read_metadata(f).num_rows))
+    c['info']['files'] = n_ok
+    c['info']['bytes'] = nb
+    if not n_ok:
+        R.fail('parquet', 'no Parquet files')
 
 
 def check_parquet(R, ev, P, pl, comp):
