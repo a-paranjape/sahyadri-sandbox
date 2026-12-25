@@ -65,8 +65,76 @@ names `tree_0_0_0.parquet` with `HALO_FORMAT=parquet` (`tree_0_0_0.fits.gz` with
 
 ## 5. Tests
 
-RESULTS_PLACEHOLDER
+### 5.1 Plan
+
+| # | Test | Where | Passes when |
+|---|---|---|---|
+| 1 | **Equivalence with the old path**: the one-pass Parquet = FITS then `fits_to_parquet.py`, for `parquet` and `both` | fixture, Mac and pawna; real 2048^3 data on pawna | same files, schema, rows, per-column hashes, row groups, header cards, provenance |
+| 2 | Same data from text and binary `.vahc/.tens/.vpot`; row groups independent of the parsing chunk; many row groups per file | fixture | identical files / hashes |
+| 3 | `--format both` writes the same FITS as `--format fits` | fixture | every column equal |
+| 4 | **Independent check** (`check_compressed_halos.py --format`) passes on fits, parquet, both | fixture; snapshot 100 of a 2048^3 run | 0 failures |
+| 5 | **The check and the writer catch errors**: a changed value, a missing row, a flipped byte in a tree file, a flipped bit in a page, a tampered write-side hash | fixture | check or read-back fails (non-zero) |
+| 6 | Restart: second run skips everything; deleted `locations.parquet` rebuilt from the Parquet merged tree; stale `.part` removed; a failing file leaves no output | fixture | as stated |
+| 7 | Readers: `prep_halos(use_parquet=True)` = `use_fits=True` for 5 cut/sort combinations (also `ext`, `va`); xcorr and ximult `read_halos`; `header()` of FITS, one-pass and two-step files | fixture | identical arrays, dtypes, headers |
+| 8 | **Real job script** `job_fits.pbs` for `HALO_FORMAT` fits, both, parquet through `pipeline_env.sh`, events, `check_compressed_halos`, `verify_run.check_parquet_onepass` | pawna, PBS (2540013) | rc 0, `fits_done` carries `format`, `nfail=0`, verify passes |
+| 9 | verify fails on a wrong halo count, a two-step file, a missing file; retention and manager stage chain by `HALO_FORMAT` | unit | as stated |
+| 10 | **Scale**: speed, memory, sizes and equality on snapshot 100 (10.39 M halos, 2048^3) and 3 merged-tree tiles (27.7 M rows) of the trashed run r12, read only; all variants on 2 cores of pawna | pawna, PBS (2540014) | equal, faster |
+| 11 | Independent check against the ASCII of those Parquet tables | pawna, PBS (2540015) | 0 failures |
+
+The 21 unit tests (`python3 scripts/post-process/test_onepass_parquet.py`, ~35 s) cover 1-3, 5-7 and 9; they pass on the Mac
+(pyarrow 19) and on pawna (pyarrow 25, Python 3.10). All sites have pyarrow 25.0.1 (pawna, swarm/pride, pegasus).
+
+### 5.2 Results
+
+**Equivalence at scale (test 10).** Snapshot 100 of r12 (L200N2048, 10,390,186 halos; basic 21, extended 63, tens 43, vahc 45
+columns): the one-pass Parquet files equal, column by column (BLAKE2b of the values, row group by row group), both (a) the Parquet
+made now from FITS by `fits_to_parquet.py` and (b) the FITS written by the production pipeline weeks ago, converted by
+`fits_to_parquet.py`. The merged tree of 3 tiles (27,700,417 rows): one-pass equals the two-step file.
+
+**Speed, memory, size** (same node, 2 cores, one process; measured with `/usr/bin/time -v` around each command; job 2540014):
+
+| Work | Variant | Wall | CPU (user+sys) | Peak RSS | Output |
+|---|---|---|---|---|---|
+| halo tables, snapshot 100 (4 tables) | FITS (as now) | 654.6 s | 694 s | 13.1 GB | 4.70 GB |
+| | FITS + stage parquet (as now with `PARQUET=1`) | 654.6 + 152.8 = 807.4 s | 835 s | 13.1 / 1.5 GB | 4.70 + 3.76 GB |
+| | **one pass, Parquet only** | **186.0 s** | 232 s | 16.6 GB | **3.76 GB** |
+| merged tree, 3 tiles (14.4 GB ASCII) | FITS (as now) | 590.5 s | 829 s | 4.5 GB | 5.01 GB |
+| | FITS + stage parquet | 590.5 + 92.7 = 683.2 s | 968 s | 4.5 / 1.5 GB | 5.01 + 3.38 GB |
+| | **one pass, Parquet only** | **315.2 s** | 269 s | 4.5 GB | **3.38 GB** |
+
+So with two cores the halo tables are 4.3 times faster than FITS plus the copy (3.5 times faster than the FITS alone), the tree
+2.2 times faster; Parquet is 0.80 (tables) and 0.67 (tree) of the FITS size. The tree parse dominates what is left (515 s of
+CPU for the tile parse against 24 s for the Parquet encoding of the merged file; the FITS path spends 157 s in pigz and more in its
+read-back). Peak memory of the halo job is 3 GB above the FITS job (16.6 against 13.1 GB: four writers hold a 256 MB row group
+and two queued ones each).
+
+**What this means for a 2048^3 run** (extrapolated from the r6/r7 fits stage of 23-25 Dec: 15 h for the 404 halo tables with 16 processes,
+then 9+ h of tree parsing, then the merge, gzip and read-back that did not finish in the 24 h walltime): the halo phase should take about
+a quarter of the time and the part after the tile parse (merge, gzip, FITS read-back of a ~0.5 TB tree) becomes the Parquet encoding
+plus read-back. The tile parse is unchanged and is now the main cost. These are extrapolations; the first real run will tell.
+
+**Independent check against the ASCII** (test 11): snapshot 5 of r12 (2048^3, the 4 tables written by the one-pass converter with `--format parquet`, 102.6 s wall on 2 cores, 8.9 GB peak):
+`check_compressed_halos.py --format parquet` against the `.trees/.vahc/.tens` ASCII reports **0 failures** (31 s, 7.7 GB); the files also equal
+the production FITS of that snapshot converted by `fits_to_parquet.py` (4 files, 0 bad). Snapshot 100 (job 2540015, needs 45 GB) was still
+queued when this was written; add its result here when it has run.
+
+**Real job script (test 8, job 2540013, 128^3 fixture, 2 cores):** `job_fits.pbs` returned rc 0 for fits (25 checks), both (43) and parquet (25),
+each `fits_done` event carries `format`, `nfail=0`, and `verify_run.check_parquet_onepass` passes on both Parquet formats (11 files).
+(A first attempt on the Mac failed only because its bash 3.2 rejects an empty array under `set -u`; the clusters have bash >= 5.)
+
 
 ## 6. Recommendation
 
-RECOMMENDATION_PLACEHOLDER
+**Yes, it can be deployed, in two steps.** Everything above passes, the output is byte-for-byte the same data as the current Parquet, and it
+is 3-4 times faster than FITS plus the copy and 20-33 % smaller than the FITS alone.
+
+1. **Pilot with `HALO_FORMAT=both`** on one new 2048^3 run (not on a running one; run.conf is read at the start of the stage). This keeps the FITS
+   as the fallback while the first Parquet-only chain (fits job, verify, archive, web release, xcorr/ximult) is exercised on real, full-size
+   data, including the 125-tile tree phase, which was tested here on 3 tiles only.
+2. **Then `HALO_FORMAT=parquet`** as the default for new runs, once the pilot's verify and archive pass. FITS then no longer exists for those runs, so
+   before switching: port `compare_vpot.py`, the notebooks and `ConvertToFITS.py` to `halo_parquet`/`HaloReader(use_parquet=True)` (they
+   are FITS-only today) and agree who needs FITS for old runs (old runs keep theirs; `prep_halos` reads both).
+
+Not done and not claimed: no real full-size tree phase (125 tiles, ~0.5 TB) was run; the 2048^3 timings are extrapolated; the snapshot-100
+ASCII check was pending. Deployment to the site installs (`run-manager`) needs the user's approval and a merge of this branch; nothing was
+merged.
