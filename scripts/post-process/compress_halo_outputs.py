@@ -498,6 +498,98 @@ def finish(writer, prov_arr, out, args, extra_cards=(), stream=False):
 
 
 # ------------------------------------------------------------------------------------------------------
+# output formats: FITS (.fits.gz, the reference so far), Parquet (one pass, halo_parquet.py), or both
+
+
+FORMATS = ('fits', 'both', 'parquet')
+MERGED_STEM = 'tree_0_0_0'
+
+
+def tmpdir_of(args):
+    """Directory of temporary files: --tmpdir, else the FITS directory (the Parquet one for ``--format parquet``)."""
+    return args.tmpdir or (args.pqdir if args.format == 'parquet' else args.outdir)
+
+
+def out_paths(args, base):
+    """{'fits': <outdir>/<base>.fits.gz, 'parquet': <pqdir>/<base>.parquet} of the formats ``args.format`` asks for."""
+    p = {}
+    if args.format in ('fits', 'both'):
+        p['fits'] = os.path.join(args.outdir, base + '.fits.gz')
+    if args.format in ('parquet', 'both'):
+        p['parquet'] = os.path.join(args.pqdir, base + '.parquet')
+    return p
+
+
+def outputs_exist(args, base):
+    """True if every output file of ``base`` in the wanted formats exists (a restart skips it then)."""
+    return all(os.path.isfile(p) for p in out_paths(args, base).values())
+
+
+class OutWriter:
+    """One table in the formats of ``args.format``: the arrays appended are written to a FITS temporary file
+    (``TableWriter``, gzipped and verified by ``finish``) and/or to a Parquet file (``halo_parquet.PqTableWriter``,
+    verified by reading it back), so the ASCII catalogue is parsed once whatever the formats."""
+
+    def __init__(self, args, base, dtype, extname, cards, tmp):
+        """``base``: file name without extension (``out_5_basic``); ``tmp``: path of the temporary FITS file."""
+        self.base, self.paths, self.dtype = base, out_paths(args, base), dtype
+        self.fits = TableWriter(tmp, dtype, extname, cards) if 'fits' in self.paths else None
+        self.pq = None
+        if 'parquet' in self.paths:
+            import halo_parquet as HP
+            os.makedirs(args.pqdir, exist_ok=True)
+            self.pq = HP.PqTableWriter(self.paths['parquet'] + '.part', dtype, extname, cards,
+                                       split=bool(re.search(r'_(tens|vahc)$', base)), threads=max(1, args.threads))
+
+    @property
+    def nrows(self):
+        """Rows appended so far."""
+        return (self.fits or self.pq).nrows
+
+    def append(self, arr):
+        """Append the rows ``arr`` to every output."""
+        if self.fits:
+            self.fits.append(arr)
+        if self.pq:
+            self.pq.append(arr)
+
+    def abort(self):
+        """Discard the partial outputs (an error in another file of the run)."""
+        if self.fits:
+            self.fits.f.close()
+            if os.path.isfile(self.fits.tmp):
+                os.remove(self.fits.tmp)
+        if self.pq:
+            self.pq.abort()
+
+    def finish(self, prov_arr, args, extra_cards=(), stream=False):
+        """Close, verify and move into place; returns the summary dict of the FITS file (with ``pq_bytes``, ``pq_s``
+        added) or, for Parquet only, a dict with the same keys (``gzip`` = 'parquet')."""
+        res = {}
+        try:
+            if self.pq:
+                import halo_parquet as HP
+                t = time.time()
+                self.pq.close(prov_arr, extra_cards)
+                if not args.no_verify:
+                    HP.verify_parquet(self.pq.part, self.pq, threads=max(1, args.threads))
+                os.replace(self.pq.part, self.paths['parquet'])
+                pq_s = time.time() - t
+                res = {'out': self.paths['parquet'], 'rows': self.pq.nrows, 'gzip': 'parquet', 'gzip_s': pq_s,
+                       'bytes': os.path.getsize(self.paths['parquet'])}
+            if self.fits:
+                fr = finish(self.fits, prov_arr, self.paths['fits'], args, extra_cards, stream)
+                if self.pq:
+                    fr.update(pq_bytes=res['bytes'], pq_s=res['gzip_s'])
+                res = fr
+        except BaseException:
+            if self.pq and os.path.isfile(self.pq.part):
+                os.remove(self.pq.part)
+            raise
+        return res
+
+
+# ------------------------------------------------------------------------------------------------------
 # halo catalogs
 
 
@@ -549,7 +641,7 @@ def convert_halo_snapshot(task):
     if not have['trees']:
         return [{'snap': snap, 'error': 'missing ' + src['trees']}]
     want = [t for t in args.types if t in ('basic', 'extended') or have.get(t)]
-    todo = [t for t in want if args.overwrite or not os.path.isfile(os.path.join(args.outdir, 'out_%s_%s.fits.gz' % (snap, t)))]
+    todo = [t for t in want if args.overwrite or not outputs_exist(args, 'out_%s_%s' % (snap, t))]
     if not todo:
         return [{'snap': snap, 'skipped': 'exists'}]
 
@@ -579,7 +671,7 @@ def convert_halo_snapshot(task):
     sources = sorted({k for cols in plan.values() for k, _ in cols} | {'trees'} |
                      ({'vahc'} if 'basic' in todo and have['vahc'] else set()))
 
-    tmpdir = args.tmpdir or args.outdir
+    tmpdir = tmpdir_of(args)
     writers = {}
     common = run_cards + hdr_cards + [card('SNAPNUM', int(snap) if snap.isdigit() else snap, 'snapshot index')]
     for t, cols in plan.items():
@@ -591,7 +683,7 @@ def convert_halo_snapshot(task):
         if t == 'vahc':
             cards.append(card('HAS_VPOT', bool(have['vpot']), 'mean particle potential columns from .vpot included'))
         tmp = os.path.join(tmpdir, '.tmp_out_%s_%s_%d.fits' % (snap, t, os.getpid()))
-        writers[t] = (TableWriter(tmp, dt, 'HALOS', cards), cols)
+        writers[t] = (OutWriter(args, 'out_%s_%s' % (snap, t), dt, 'HALOS', cards, tmp), cols)
 
     # .trees: text; .vahc/.tens/.vpot: text or binary (halo_table_io), chunks of the same rows
     readers = {k: ((c.values for c in pd.read_csv(src[k], sep=r'\s+', comment='#', header=None, dtype=np.float64,
@@ -600,44 +692,49 @@ def convert_halo_snapshot(task):
                for k in sources}
     t0 = time.time()
     scale = None
-    for chunks in zip(*[readers[k] for k in sources]):
-        data = dict(zip(sources, chunks))
-        n = len(next(iter(data.values())))
+    try:
+        for chunks in zip(*[readers[k] for k in sources]):
+            data = dict(zip(sources, chunks))
+            n = len(next(iter(data.values())))
+            for k in sources:
+                if data[k].shape != (n, len(names[k])):
+                    raise RuntimeError('%s: chunk shape %s, expected (%d, %d)' % (src[k], data[k].shape, n, len(names[k])))
+            for k in ('vahc', 'tens', 'vpot'):  # rows must be the same halos (postprocess must not sort them)
+                if k in data and 'trees' in data and \
+                        not np.array_equal(data['trees'][:, names['trees'].index('id')], data[k][:, names[k].index('haloID')]):
+                    raise RuntimeError('out_%s: .trees id and .%s haloID differ row by row' % (snap, k))
+            if scale is None and n and 'scale' in names['trees']:
+                scale = float(data['trees'][0, names['trees'].index('scale')])
+            for t, (w, cols) in writers.items():
+                arr = np.empty(n, dtype=w.dtype)
+                for k, c in cols:
+                    v = data[k][:, names[k].index(c)]
+                    if arr.dtype[c].kind == 'i':
+                        if not np.all(v == np.round(v)):
+                            raise RuntimeError('out_%s: column %s is not integer' % (snap, c))
+                        arr[c] = v.astype(np.int64)
+                    else:
+                        arr[c] = v
+                w.append(arr)
+        # a shorter source would end the zip early: check every reader is exhausted
         for k in sources:
-            if data[k].shape != (n, len(names[k])):
-                raise RuntimeError('%s: chunk shape %s, expected (%d, %d)' % (src[k], data[k].shape, n, len(names[k])))
-        for k in ('vahc', 'tens', 'vpot'):  # rows must be the same halos (postprocess must not sort them)
-            if k in data and 'trees' in data and \
-                    not np.array_equal(data['trees'][:, names['trees'].index('id')], data[k][:, names[k].index('haloID')]):
-                raise RuntimeError('out_%s: .trees id and .%s haloID differ row by row' % (snap, k))
-        if scale is None and n and 'scale' in names['trees']:
-            scale = float(data['trees'][0, names['trees'].index('scale')])
-        for t, (w, cols) in writers.items():
-            arr = np.empty(n, dtype=w.dtype)
-            for k, c in cols:
-                v = data[k][:, names[k].index(c)]
-                if arr.dtype[c].kind == 'i':
-                    if not np.all(v == np.round(v)):
-                        raise RuntimeError('out_%s: column %s is not integer' % (snap, c))
-                    arr[c] = v.astype(np.int64)
-                else:
-                    arr[c] = v
-            w.append(arr)
-    # a shorter source would end the zip early: check every reader is exhausted
-    for k in sources:
-        if next(iter(readers[k]), None) is not None:
-            raise RuntimeError('%s has more rows than the other sources' % src[k])
+            if next(iter(readers[k]), None) is not None:
+                raise RuntimeError('%s has more rows than the other sources' % src[k])
+    except BaseException:
+        for w, _ in writers.values():
+            w.abort()
+        raise
     tread = time.time() - t0
     extra = []
     if scale is not None:
         extra = [card('SCALE', scale, 'scale factor of this snapshot'), card('REDSHIFT', 1.0 / scale - 1.0)]
     out = []
     for t, (w, _) in writers.items():
-        r = finish(w, prov_arr, os.path.join(args.outdir, 'out_%s_%s.fits.gz' % (snap, t)), args, extra)
+        r = w.finish(prov_arr, args, extra)
         r.update(snap=snap, type=t, read_s=tread)
         out.append(r)
     if args.delete_ascii and not args.no_verify:  # only inputs whose every output now exists (verified)
-        done = lambda t: os.path.isfile(os.path.join(args.outdir, 'out_%s_%s.fits.gz' % (snap, t)))
+        done = lambda t: outputs_exist(args, 'out_%s_%s' % (snap, t))
         if done('basic') and done('extended') and (not have['vahc'] or done('vahc')):
             os.remove(src['trees'])
             if have['vahc']:
@@ -679,8 +776,9 @@ def convert_tree_file(task):
     """
     path, args, run_cards, run_prov = task
     name = os.path.basename(path)
-    out = os.path.join(args.outdir, name.replace('.dat', '.fits.gz'))
-    if os.path.isfile(out) and not args.overwrite:
+    base = name.replace('.dat', '')
+    out = next(iter(out_paths(args, base).values()))
+    if outputs_exist(args, base) and not args.overwrite:
         return [{'out': out, 'skipped': 'exists'}]
     cols, lines, nskip, ntrees = parse_tree_header(path)
     if not cols:
@@ -693,15 +791,19 @@ def convert_tree_file(task):
                                      card('CHUNK_Z', tile[2]), card('NTREES', ntrees if ntrees is not None else -1,
                                                                     'trees in the ASCII file')]
     prov_arr = provenance_table(run_prov + [(name + ' header', '\n'.join(lines))])
-    tmp = os.path.join(args.tmpdir or args.outdir, '.tmp_%s_%d.fits' % (name, os.getpid()))
-    w = TableWriter(tmp, dt, 'HALOS', cards)
+    tmp = os.path.join(tmpdir_of(args), '.tmp_%s_%d.fits' % (name, os.getpid()))
+    w = OutWriter(args, base, dt, 'HALOS', cards, tmp)
     t0 = time.time()
     roots, starts = [], []
-    for arr in tree_rows(path, cols, dt, nskip, args.chunk, roots, starts, lambda: w.nrows):
-        w.append(arr)
-    tread = time.time() - t0
-    check_ntrees(name, ntrees, cols, roots)
-    res = finish(w, prov_arr, out, args)
+    try:
+        for arr in tree_rows(path, cols, dt, nskip, args.chunk, roots, starts, lambda: w.nrows):
+            w.append(arr)
+        tread = time.time() - t0
+        check_ntrees(name, ntrees, cols, roots)
+    except BaseException:
+        w.abort()
+        raise
+    res = w.finish(prov_arr, args)
     res.update(read_s=tread, tile=tile, roots=np.array(roots, dtype=np.int64), starts=np.array(starts, dtype=np.int64))
     return [res]
 
@@ -748,6 +850,12 @@ def check_ntrees(name, ntrees, cols, roots):
 MERGED_NAME = 'tree_0_0_0.fits.gz'
 
 
+def merged_file(args):
+    """Name stored in locations column FitsFile: the merged tree file of the reference format (the FITS if it is
+    written, else the Parquet file)."""
+    return MERGED_NAME if args.format != 'parquet' else MERGED_STEM + '.parquet'
+
+
 def parse_tree_tile(task):
     """--merge-trees, worker: one tree_X_Y_Z.dat -> its rows in FITS byte order in a temporary raw file."""
     path, args = task
@@ -756,7 +864,7 @@ def parse_tree_tile(task):
     if not cols:
         raise RuntimeError('no column header in ' + name)
     dt = np.dtype([(c, col_dtype(c)) for c in cols])
-    raw = os.path.join(args.tmpdir or args.outdir, '.tile_%s_%d.raw' % (name, os.getpid()))
+    raw = os.path.join(tmpdir_of(args), '.tile_%s_%d.raw' % (name, os.getpid()))
     roots, starts, n = [], [], [0]
     t0 = time.time()
     with open(raw, 'wb') as fo:
@@ -774,9 +882,10 @@ def convert_trees_merged(files, args, run_cards, run_prov):
     into temporary raw files, appended here in name order (each removed once appended), compressed once (pigz,
     --threads) and verified by streaming (StreamTable). Returns (results, {tile: (roots, first rows in the merged
     file)})."""
-    out = os.path.join(args.outdir, MERGED_NAME)
-    if os.path.isfile(out) and not args.overwrite:
-        return [{'out': out, 'skipped': 'exists'}], merged_tile_rows(out)
+    out = next(iter(out_paths(args, MERGED_STEM).values()))
+    if outputs_exist(args, MERGED_STEM) and not args.overwrite:
+        paths = out_paths(args, MERGED_STEM)
+        return [{'out': out, 'skipped': 'exists'}], merged_tile_rows(paths.get('parquet') or paths['fits'])
     w, dt, tiles, tile_rows, raws, err = None, None, [], {}, [], None
     tread = 0.0
     t0 = time.time()
@@ -796,8 +905,8 @@ def convert_trees_merged(files, args, run_cards, run_prov):
                 cards = run_cards + hdr_cards + [card('SRCFILE', 'tree_*.dat (%d files, merged)' % len(files)),
                                                  card('MERGED', True, 'rows of several tree_X_Y_Z.dat, see TILEnnnn')]
                 prov = run_prov + [(r['tile'] + ' header', '\n'.join(r['lines']))]
-                tmp = os.path.join(args.tmpdir or args.outdir, '.tmp_%s_%d.fits' % (MERGED_NAME, os.getpid()))
-                w = TableWriter(tmp, dt, 'HALOS', cards)
+                tmp = os.path.join(tmpdir_of(args), '.tmp_%s_%d.fits' % (MERGED_NAME, os.getpid()))
+                w = OutWriter(args, MERGED_STEM, dt, 'HALOS', cards, tmp)
                 cols0 = r['cols']
             elif r['cols'] != cols0:
                 err = {'error': '%s: columns differ from %s' % (r['tile'], tiles[0][0]), 'task': r['tile']}
@@ -820,8 +929,7 @@ def convert_trees_merged(files, args, run_cards, run_prov):
             os.remove(p)
     if err or w is None:
         if w is not None:
-            w.f.close()
-            os.remove(w.tmp)
+            w.abort()
         return [err or {'error': 'no tree files', 'task': args.indir}], {}
     extra = [card('NTILES', len(tiles), 'tree_X_Y_Z.dat files merged'),
              card('NTREES', sum(t[3] for t in tiles), 'trees in all files')]
@@ -829,14 +937,16 @@ def convert_trees_merged(files, args, run_cards, run_prov):
     a = argparse.Namespace(**vars(args))
     a.threads = max(args.threads, args.nproc)          # one file to compress: all cores for pigz
     prov_arr = provenance_table(prov + [('merged tree files', '\n'.join(t[0] for t in tiles))])
-    res = finish(w, prov_arr, out, a, extra, stream=True)
+    res = w.finish(prov_arr, a, extra, stream=True)
     res.update(read_s=tread, wall_s=time.time() - t0, tiles=len(tiles))
     return [res], tile_rows
 
 
 def merged_tile_rows(path):
-    """{tile: (roots, first rows)} of an existing merged tree file (restart: locations.fits.gz still to write),
-    from its TILEnnnn cards and its Tree_root_ID column, read by streaming."""
+    """{tile: (roots, first rows)} of an existing merged tree file (restart: locations still to write), from its
+    TILEnnnn cards and its Tree_root_ID column, read by streaming (FITS or Parquet by the file name)."""
+    if path.endswith('.parquet'):
+        return merged_tile_rows_parquet(path)
     st = StreamTable(path)
     tiles = []
     for i in range(int(st.card('NTILES') or 0)):
@@ -856,13 +966,37 @@ def merged_tile_rows(path):
     return out
 
 
+def merged_tile_rows_parquet(path):
+    """:func:`merged_tile_rows` of a Parquet merged tree file: TILEnnnn from the header, Tree_root_ID in batches."""
+    import halo_parquet as HP
+    h = HP.header(path)
+    tiles = []
+    for i in range(int(h.get('NTILES') or 0)):
+        f, first, rows, _nt = str(h['TILE%04d' % i]).split()
+        tiles.append((f, int(first), int(rows)))
+    batches = HP.iter_columns(path, ['Tree_root_ID'], 1 << 22)
+    buf = np.zeros(0, dtype=np.int64)                  # rows read from the file, not yet used
+    out = {}
+    for f, first, rows in tiles:
+        roots, starts, last, k = [], [], None, 0
+        while k < rows:
+            if not len(buf):
+                buf = next(batches)['Tree_root_ID'].astype(np.int64)
+            r, buf = buf[:rows - k], buf[rows - k:]
+            new = np.flatnonzero(np.r_[last is None or r[0] != last, r[1:] != r[:-1]])
+            roots.extend(r[new].tolist())
+            starts.extend((new + first + k).tolist())
+            last, k = r[-1], k + len(r)
+        out[f] = (np.array(roots, dtype=np.int64), np.array(starts, dtype=np.int64))
+    return out
+
+
 def convert_tree_aux(args, run_cards, run_prov, tile_rows, merged=False):
     """locations.dat and forests.list (small) in the main process. merged: the trees are in tree_0_0_0.fits.gz
     (--merge-trees; FitsRow is the row in it, column FitsFile)."""
     res = []
     loc = os.path.join(args.indir, 'locations.dat')
-    out = os.path.join(args.outdir, 'locations.fits.gz')
-    if os.path.isfile(loc) and (args.overwrite or not os.path.isfile(out)):
+    if os.path.isfile(loc) and (args.overwrite or not outputs_exist(args, 'locations')):
         hdr = open(loc).readline()
         names = hdr[1:].split() if hdr.startswith('#') else ['TreeRootID', 'FileID', 'Offset', 'Filename', 'Num_Halos', 'Num_Bytes']
         df = pd.read_csv(loc, sep=r'\s+', comment='#', header=None, names=names, engine='c')
@@ -870,10 +1004,10 @@ def convert_tree_aux(args, run_cards, run_prov, tile_rows, merged=False):
         dt = [(c, 'S%d' % fn_w) if c == 'Filename' else (c, col_dtype(c)) for c in names]
         dt += [('FitsRow', '>i8'), ('FitsRows', '>i8')]
         if merged:
-            dt += [('FitsFile', 'S%d' % len(MERGED_NAME))]
+            dt += [('FitsFile', 'S%d' % len(merged_file(args)))]
         arr = np.zeros(len(df), dtype=dt)
         if merged:
-            arr['FitsFile'] = MERGED_NAME.encode()
+            arr['FitsFile'] = merged_file(args).encode()
         for c in names:
             arr[c] = df[c].values.astype(np.bytes_) if c == 'Filename' else df[c].values
         # row of each tree in its tree_X_Y_Z.fits.gz (-1 if that tile was not converted in this run)
@@ -883,7 +1017,13 @@ def convert_tree_aux(args, run_cards, run_prov, tile_rows, merged=False):
         for fname in ([] if merged else np.unique(arr['Filename'])):  # tiles skipped (restart): rows from their FITS
             fname = fname.decode()
             fits_tile = os.path.join(args.outdir, fname.replace('.dat', '.fits.gz'))
-            if fname not in tile_rows and os.path.isfile(fits_tile):
+            pq_tile = os.path.join(args.pqdir, fname.replace('.dat', '.parquet'))
+            if fname not in tile_rows and os.path.isfile(pq_tile) and args.format != 'fits':
+                import halo_parquet as HP
+                r = HP.read_table(pq_tile, ['Tree_root_ID'])['Tree_root_ID']
+                new = np.flatnonzero(np.r_[len(r) > 0, r[1:] != r[:-1]])
+                tile_rows[fname] = (r[new], new)
+            elif fname not in tile_rows and os.path.isfile(fits_tile):
                 with fitsio.FITS(fits_tile) as f:
                     r = f[1]['Tree_root_ID'][:]
                 new = np.flatnonzero(np.r_[len(r) > 0, r[1:] != r[:-1]])
@@ -899,22 +1039,21 @@ def convert_tree_aux(args, run_cards, run_prov, tile_rows, merged=False):
             cards = run_cards + [card('SRCFILE', 'locations.dat'),
                                  card('FITSROW', 'first row of the tree in %s (-1: unknown)'
                                       % ('FitsFile, all trees in one file' if merged else 'tree_X_Y_Z.fits.gz'))]
-            tmp = os.path.join(args.tmpdir or args.outdir, '.tmp_locations_%d.fits' % os.getpid())
-            w = TableWriter(tmp, arr.dtype, 'LOCATIONS', cards)
+            tmp = os.path.join(tmpdir_of(args), '.tmp_locations_%d.fits' % os.getpid())
+            w = OutWriter(args, 'locations', arr.dtype, 'LOCATIONS', cards, tmp)
             w.append(arr)
-            res.append(finish(w, provenance_table(run_prov), out, args))
+            res.append(w.finish(provenance_table(run_prov), args))
     fl = os.path.join(args.indir, 'forests.list')
-    out = os.path.join(args.outdir, 'forests.fits.gz')
-    if os.path.isfile(fl) and (args.overwrite or not os.path.isfile(out)):
+    if os.path.isfile(fl) and (args.overwrite or not outputs_exist(args, 'forests')):
         df = pd.read_csv(fl, sep=r'\s+', comment='#', header=None, names=['TreeRootID', 'ForestID'], dtype=np.int64,
                          engine='c')
         arr = np.zeros(len(df), dtype=[('TreeRootID', '>i8'), ('ForestID', '>i8')])
         arr['TreeRootID'], arr['ForestID'] = df['TreeRootID'].values, df['ForestID'].values
         cards = run_cards + [card('SRCFILE', 'forests.list'), card('NFORESTS', int(np.unique(arr['ForestID']).size))]
-        tmp = os.path.join(args.tmpdir or args.outdir, '.tmp_forests_%d.fits' % os.getpid())
-        w = TableWriter(tmp, arr.dtype, 'FORESTS', cards)
+        tmp = os.path.join(tmpdir_of(args), '.tmp_forests_%d.fits' % os.getpid())
+        w = OutWriter(args, 'forests', arr.dtype, 'FORESTS', cards, tmp)
         w.append(arr)
-        res.append(finish(w, provenance_table(run_prov), out, args))
+        res.append(w.finish(provenance_table(run_prov), args))
     return res
 
 
@@ -992,7 +1131,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('what', choices=['halos', 'trees', 'all'])
     ap.add_argument('--indir', required=True)
-    ap.add_argument('--outdir')
+    ap.add_argument('--outdir', help='FITS directory (default <indir>/compressed)')
+    ap.add_argument('--format', choices=FORMATS, default='fits',
+                    help='fits: .fits.gz as before; parquet: Parquet files only, written in the same pass; both '
+                         '(halo_parquet.py)')
+    ap.add_argument('--pqdir', help='Parquet directory (default: <indir>/parquet next to compressed/, else --outdir)')
     ap.add_argument('--snaps', default='all', help="e.g. 'all', '0-100', '5,7,99'")
     ap.add_argument('--types', default='basic,extended,vahc,tens', help='halo outputs (vahc/tens only if present)')
     ap.add_argument('--nproc', type=int, default=max(1, min(16, os.cpu_count() or 1)))
@@ -1017,10 +1160,16 @@ def main():
     log('%s  %s  indir %s  nproc %d  verify %s' % (TOOL, args.what, args.indir, args.nproc, not args.no_verify))
     t0 = time.time()
     results = []
+    base_out = args.outdir or os.path.join(args.indir, 'compressed')
+    base_pq = args.pqdir or (os.path.join(os.path.dirname(os.path.abspath(base_out)), 'parquet')
+                             if os.path.basename(os.path.abspath(base_out)) == 'compressed' else base_out)
     if args.what in ('halos', 'all'):
         a = argparse.Namespace(**vars(args))
-        a.outdir = args.outdir or os.path.join(args.indir, 'compressed')
-        os.makedirs(a.outdir, exist_ok=True)
+        a.outdir, a.pqdir = base_out, base_pq
+        if args.format != 'parquet':
+            os.makedirs(a.outdir, exist_ok=True)
+        if args.format != 'fits':
+            os.makedirs(a.pqdir, exist_ok=True)
         snaps = select_snaps(a.indir, a.snaps)
         log('halos: %d snapshots -> %s' % (len(snaps), a.outdir))
         results += run_pool(convert_halo_snapshot, [(s, a, run_cards, run_prov) for s in snaps], a.nproc)
@@ -1028,10 +1177,13 @@ def main():
         a = argparse.Namespace(**vars(args))
         if args.what == 'all':
             a.indir = os.path.join(args.indir, 'trees')
-            a.outdir = os.path.join(args.outdir or os.path.join(args.indir, 'compressed'), 'trees')
+            a.outdir, a.pqdir = os.path.join(base_out, 'trees'), os.path.join(base_pq, 'trees')
         else:
-            a.outdir = args.outdir or os.path.join(args.indir, 'compressed')
-        os.makedirs(a.outdir, exist_ok=True)
+            a.outdir, a.pqdir = base_out, base_pq
+        if args.format != 'parquet':
+            os.makedirs(a.outdir, exist_ok=True)
+        if args.format != 'fits':
+            os.makedirs(a.pqdir, exist_ok=True)
         files = sorted(glob.glob(os.path.join(a.indir, 'tree_*.dat')))
         merged = a.merge_trees and len(files) > 1
         log('trees: %d tree files -> %s%s' % (len(files), a.outdir, (' (merged into %s)' % MERGED_NAME) if merged else ''))
@@ -1041,7 +1193,7 @@ def main():
                 log_result(r)
         else:
             res = run_pool(convert_tree_file, [(p, a, run_cards, run_prov) for p in files], a.nproc)
-            tile_rows = {os.path.basename(r['out']).replace('.fits.gz', '.dat'): (r['roots'], r['starts'])
+            tile_rows = {re.sub(r'\.(fits\.gz|parquet)$', '.dat', os.path.basename(r['out'])): (r['roots'], r['starts'])
                          for r in res if 'roots' in r}
         try:
             aux = convert_tree_aux(a, run_cards, run_prov, tile_rows, merged)
