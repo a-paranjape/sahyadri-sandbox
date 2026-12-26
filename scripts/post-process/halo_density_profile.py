@@ -196,8 +196,9 @@ def twin_stem(stem):
     return m.group(1) if m else None
 
 
-# names in halo tables (compress_halo_outputs.py) of the .trees columns (readers.py) used here
-BASIC = {'ID': 'id', 'pid': 'pid', 'mvir': 'Mvir', 'rvir': 'Rvir', 'rs': 'rs', 'x': 'x', 'y': 'y', 'z': 'z',
+# names in halo tables (compress_halo_outputs.py) of the .trees columns (readers.py) used here; readers.py calls
+# column 38 of the .trees file, Mvir_all (with unbound particles), mvir, and column 10, Mvir (bound), mbnd_vir
+BASIC = {'ID': 'id', 'pid': 'pid', 'mvir': 'Mvir_all', 'rvir': 'Rvir', 'rs': 'rs', 'x': 'x', 'y': 'y', 'z': 'z',
          'vx': 'vx', 'vy': 'vy', 'vz': 'vz'}
 EXTENDED = {'vmax': 'vmax', 'rs_klypin': 'Rs_Klypin'}
 
