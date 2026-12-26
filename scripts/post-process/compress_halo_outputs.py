@@ -395,11 +395,15 @@ class TableWriter:
     """Writes HDU 0 (header), HDU 1 (table, appended chunk by chunk), HDU 2 (provenance) to an uncompressed
     temporary file, keeping per-column sums of what was written for the verification."""
 
-    def __init__(self, tmp, dtype, extname, cards):
+    def __init__(self, tmp, dtype, extname, cards, reserve=()):
         """Create the temporary FITS file ``tmp`` with header ``cards``; HDU 1 of ``dtype`` named ``extname``
-        is created on the first append.
+        is created on the first append. ``reserve``: placeholders of the ``extra_cards`` that close() will write.
+        They are written while the table is still empty, and close() then only updates them in place. Without this,
+        every header block (36 cards) that fills up in close() makes cfitsio rewrite the whole file: 14 times for the
+        merged tree file of a 2048^3 run (125 tiles, 353 GB).
         """
         self.tmp, self.dtype, self.extname, self.cards = tmp, dtype, extname, cards
+        self.reserve = list(reserve)
         self.f = fitsio.FITS(tmp, 'rw', clobber=True)
         self.f.write(None, header=cards)
         self.nrows = 0
@@ -414,6 +418,12 @@ class TableWriter:
             return
         self.chunks.append(len(arr))
         add_sums(arr, self.sums, self.nnan)
+        if not self.started and self.reserve:
+            self.f.write(np.zeros(0, dtype=self.dtype), extname=self.extname, header=self.cards)
+            self._write_cards(self.reserve)
+            for h in self.f:
+                h.write_checksum()          # CHECKSUM, DATASUM: also updated in close()
+            self.started = True
         if not self.started:
             self.f.write(arr, extname=self.extname, header=self.cards)
             self.started = True
@@ -421,16 +431,20 @@ class TableWriter:
             self.f[1].append(arr)
         self.nrows += len(arr)
 
+    def _write_cards(self, extra_cards):
+        """Write (or update) ``extra_cards`` on HDUs 0 and 1 and NROWS on HDU 1."""
+        for c in extra_cards:
+            for h in (0, 1):
+                self.f[h].write_key(c['name'], c['value'], comment=c.get('comment', ''))
+        self.f[1].write_key('NROWS', self.nrows, comment='rows in this table')
+
     def close(self, prov_arr, extra_cards=()):
         """Finish the file: an empty HDU 1 if nothing was appended, extra header cards on HDUs 0 and 1, the
         provenance table as HDU 2, and CHECKSUM/DATASUM on every HDU.
         """
         if not self.started:  # empty table: still write HDU 1 with the right columns
             self.f.write(np.zeros(0, dtype=self.dtype), extname=self.extname, header=self.cards)
-        for c in extra_cards:
-            for h in (0, 1):
-                self.f[h].write_key(c['name'], c['value'], comment=c.get('comment', ''))
-        self.f[1].write_key('NROWS', self.nrows, comment='rows in this table')
+        self._write_cards(extra_cards)
         self.f.write(prov_arr, extname='PROVENANCE')
         for h in self.f:
             h.write_checksum()
@@ -530,10 +544,11 @@ class OutWriter:
     (``TableWriter``, gzipped and verified by ``finish``) and/or to a Parquet file (``halo_parquet.PqTableWriter``,
     verified by reading it back), so the ASCII catalogue is parsed once whatever the formats."""
 
-    def __init__(self, args, base, dtype, extname, cards, tmp):
-        """``base``: file name without extension (``out_5_basic``); ``tmp``: path of the temporary FITS file."""
+    def __init__(self, args, base, dtype, extname, cards, tmp, reserve=()):
+        """``base``: file name without extension (``out_5_basic``); ``tmp``: path of the temporary FITS file;
+        ``reserve``: see ``TableWriter`` (FITS only, the Parquet header is written at the end)."""
         self.base, self.paths, self.dtype = base, out_paths(args, base), dtype
-        self.fits = TableWriter(tmp, dtype, extname, cards) if 'fits' in self.paths else None
+        self.fits = TableWriter(tmp, dtype, extname, cards, reserve) if 'fits' in self.paths else None
         self.pq = None
         if 'parquet' in self.paths:
             import halo_parquet as HP
@@ -877,6 +892,13 @@ def parse_tree_tile(task):
              'read_s': time.time() - t0}]
 
 
+def merged_cards(tiles):
+    """Header cards NTILES, NTREES, TILEnnnn of the merged tree file; ``tiles``: (file, first row, rows, trees)."""
+    return ([card('NTILES', len(tiles), 'tree_X_Y_Z.dat files merged'),
+             card('NTREES', sum(t[3] for t in tiles), 'trees in all files')] +
+            [card('TILE%04d' % i, '%s %d %d %d' % t, 'file, first row, rows, trees') for i, t in enumerate(tiles)])
+
+
 def convert_trees_merged(files, args, run_cards, run_prov):
     """--merge-trees: all tree_X_Y_Z.dat -> one tree_0_0_0.fits.gz. The files are parsed in parallel (--nproc)
     into temporary raw files, appended here in name order (each removed once appended), compressed once (pigz,
@@ -906,7 +928,8 @@ def convert_trees_merged(files, args, run_cards, run_prov):
                                                  card('MERGED', True, 'rows of several tree_X_Y_Z.dat, see TILEnnnn')]
                 prov = run_prov + [(r['tile'] + ' header', '\n'.join(r['lines']))]
                 tmp = os.path.join(tmpdir_of(args), '.tmp_%s_%d.fits' % (MERGED_NAME, os.getpid()))
-                w = OutWriter(args, MERGED_STEM, dt, 'HALOS', cards, tmp)
+                w = OutWriter(args, MERGED_STEM, dt, 'HALOS', cards, tmp,
+                              reserve=merged_cards([(os.path.basename(p), 0, 0, 0) for p in files]))
                 cols0 = r['cols']
             elif r['cols'] != cols0:
                 err = {'error': '%s: columns differ from %s' % (r['tile'], tiles[0][0]), 'task': r['tile']}
@@ -931,9 +954,7 @@ def convert_trees_merged(files, args, run_cards, run_prov):
         if w is not None:
             w.abort()
         return [err or {'error': 'no tree files', 'task': args.indir}], {}
-    extra = [card('NTILES', len(tiles), 'tree_X_Y_Z.dat files merged'),
-             card('NTREES', sum(t[3] for t in tiles), 'trees in all files')]
-    extra += [card('TILE%04d' % i, '%s %d %d %d' % t, 'file, first row, rows, trees') for i, t in enumerate(tiles)]
+    extra = merged_cards(tiles)
     a = argparse.Namespace(**vars(args))
     a.threads = max(args.threads, args.nproc)          # one file to compress: all cores for pigz
     prov_arr = provenance_table(prov + [('merged tree files', '\n'.join(t[0] for t in tiles))])

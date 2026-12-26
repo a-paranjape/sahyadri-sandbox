@@ -17,6 +17,7 @@ tiles that are merged). What is tested, and what a failure would mean:
                 the row groups do not depend on the parsing chunk
   checks        check_compressed_halos.py passes on fits, parquet and both; it FAILS on a changed value and on a
                 corrupted file; the writer's read-back verification FAILS on a tampered hash
+  header space  the late header cards of the merged tree FITS file do not move its data (no rewrite of the file)
   restart       a second run skips the finished files; a deleted locations.parquet is rebuilt from the Parquet tile rows
   readers       HaloReader.prep_halos(use_parquet=True) and the xcorr / ximult readers return what the FITS give
   pipeline      verify_run.check_parquet_onepass passes, and fails on a wrong row count, a file of the two-step
@@ -36,6 +37,7 @@ tiles that are merged). What is tested, and what a failure would mean:
 - [`class Restart`](#class-restart) - Rerunning the converter.
 - [`class Readers`](#class-readers) - HaloReader and the xcorr / ximult readers.
 - [`class Pipeline`](#class-pipeline) - verify\_run, retention, manager.
+- [`class FitsHeaderSpace`](#class-fitsheaderspace) - TableWriter(reserve=...): the 127 late cards of a 125-tile merged tree file must not move the table data.
 
 ## run
 
@@ -324,4 +326,20 @@ test_retention_and_manager(self)
 ```
 
 HALO\_FORMAT decides what is kept and which stages run; unknown values mean fits.
+
+## class FitsHeaderSpace
+
+```python
+class FitsHeaderSpace(unittest.TestCase)
+```
+
+TableWriter(reserve=...): the 127 late cards of a 125-tile merged tree file must not move the table data.
+
+### FitsHeaderSpace.test_reserved_cards
+
+```python
+test_reserved_cards(self)
+```
+
+Data stay where they were; header cards, rows and checksums equal those written without reserve.
 

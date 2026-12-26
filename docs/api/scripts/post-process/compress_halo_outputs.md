@@ -73,6 +73,7 @@ usage:
 - [`check_ntrees`](#check_ntrees) - Raise RuntimeError if the number of tree roots differs from the file header's tree count.
 - [`merged_file`](#merged_file) - Name stored in locations column FitsFile: the merged tree file of the reference format (the FITS if it is written, else the Parquet file).
 - [`parse_tree_tile`](#parse_tree_tile) - --merge-trees, worker: one tree\_X\_Y\_Z.dat -&gt; its rows in FITS byte order in a temporary raw file.
+- [`merged_cards`](#merged_cards) - Header cards NTILES, NTREES, TILEnnnn of the merged tree file; `tiles`: (file, first row, rows, trees).
 - [`convert_trees_merged`](#convert_trees_merged) - --merge-trees: all tree\_X\_Y\_Z.dat -&gt; one tree\_0\_0\_0.fits.gz. The files are parsed in parallel (--nproc) into temporary raw files, appended here in name order (each removed once appended), compressed once (pigz, --threads) and verified by streaming (StreamTable). Returns (results, {tile: (roots, first rows in the merged file)}).
 - [`merged_tile_rows`](#merged_tile_rows) - {tile: (roots, first rows)} of an existing merged tree file (restart: locations still to write), from its TILEnnnn cards and its Tree\_root\_ID column, read by streaming (FITS or Parquet by the file name).
 - [`merged_tile_rows_parquet`](#merged_tile_rows_parquet) - `merged_tile_rows` of a Parquet merged tree file: TILEnnnn from the header, Tree\_root\_ID in batches.
@@ -260,11 +261,14 @@ temporary file, keeping per-column sums of what was written for the verification
 ### TableWriter.__init__
 
 ```python
-__init__(self, tmp, dtype, extname, cards)
+__init__(self, tmp, dtype, extname, cards, reserve=())
 ```
 
 Create the temporary FITS file `tmp` with header `cards`; HDU 1 of `dtype` named `extname`
-is created on the first append.
+is created on the first append. `reserve`: placeholders of the `extra_cards` that close() will write.
+They are written while the table is still empty, and close() then only updates them in place. Without this,
+every header block (36 cards) that fills up in close() makes cfitsio rewrite the whole file: 14 times for the
+merged tree file of a 2048^3 run (125 tiles, 353 GB).
 
 ### TableWriter.append
 
@@ -273,6 +277,14 @@ append(self, arr)
 ```
 
 Append the rows `arr` to HDU 1 and add them to the per-column sums and NaN counts.
+
+### TableWriter._write_cards
+
+```python
+_write_cards(self, extra_cards)
+```
+
+Write (or update) `extra_cards` on HDUs 0 and 1 and NROWS on HDU 1.
 
 ### TableWriter.close
 
@@ -338,10 +350,11 @@ verified by reading it back), so the ASCII catalogue is parsed once whatever the
 ### OutWriter.__init__
 
 ```python
-__init__(self, args, base, dtype, extname, cards, tmp)
+__init__(self, args, base, dtype, extname, cards, tmp, reserve=())
 ```
 
-`base`: file name without extension (`out_5_basic`); `tmp`: path of the temporary FITS file.
+`base`: file name without extension (`out_5_basic`); `tmp`: path of the temporary FITS file;
+`reserve`: see `TableWriter` (FITS only, the Parquet header is written at the end).
 
 ### OutWriter.nrows
 
@@ -449,6 +462,14 @@ parse_tree_tile(task)
 ```
 
 --merge-trees, worker: one tree\_X\_Y\_Z.dat -&gt; its rows in FITS byte order in a temporary raw file.
+
+## merged_cards
+
+```python
+merged_cards(tiles)
+```
+
+Header cards NTILES, NTREES, TILEnnnn of the merged tree file; `tiles`: (file, first row, rows, trees).
 
 ## convert_trees_merged
 

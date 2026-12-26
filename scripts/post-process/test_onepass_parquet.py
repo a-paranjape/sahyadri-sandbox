@@ -11,6 +11,7 @@ tiles that are merged). What is tested, and what a failure would mean:
                 the row groups do not depend on the parsing chunk
   checks        check_compressed_halos.py passes on fits, parquet and both; it FAILS on a changed value and on a
                 corrupted file; the writer's read-back verification FAILS on a tampered hash
+  header space  the late header cards of the merged tree FITS file do not move its data (no rewrite of the file)
   restart       a second run skips the finished files; a deleted locations.parquet is rebuilt from the Parquet tile rows
   readers       HaloReader.prep_halos(use_parquet=True) and the xcorr / ximult readers return what the FITS give
   pipeline      verify_run.check_parquet_onepass passes, and fails on a wrong row count, a file of the two-step
@@ -412,6 +413,41 @@ class Pipeline(unittest.TestCase):
         both = manager.archive_estimate(E, plan)
         only = manager.archive_estimate(E, dict(plan, fits=False))
         self.assertAlmostEqual((both - only) / 512 ** 3, 106.0, delta=0.01)
+
+
+class FitsHeaderSpace(unittest.TestCase):
+    """TableWriter(reserve=...): the 127 late cards of a 125-tile merged tree file must not move the table data."""
+
+    def test_reserved_cards(self):
+        """Data stay where they were; header cards, rows and checksums equal those written without reserve."""
+        import fitsio
+        import compress_halo_outputs as C
+        rng = np.random.default_rng(1)
+        arr = np.zeros(5000, dtype=[('id', 'i8'), ('m', 'f4'), ('x', 'f8')])
+        arr['id'], arr['m'], arr['x'] = np.arange(5000), rng.random(5000), rng.random(5000)
+        names = ['tree_%d_%d_%d.dat' % (i, j, k) for i in range(5) for j in range(5) for k in range(5)]
+        final = C.merged_cards([(n, 1062058416 - i, 14594767, 129212) for i, n in enumerate(names)])
+        prov = C.provenance_table([('a', 'b')])
+        got = {}
+        with tempfile.TemporaryDirectory() as d:
+            for res in (False, True):
+                p = os.path.join(d, 't%d.fits' % res)
+                w = C.TableWriter(p, arr.dtype, 'HALOS', [C.card('K%d' % i, i) for i in range(70)],
+                                  C.merged_cards([(n, 0, 0, 0) for n in names]) if res else ())
+                w.append(arr[:3000])
+                w.f.reopen()                                 # get_offsets() is cached: read it afresh
+                before = w.f[1].get_offsets()['data_start']
+                w.append(arr[3000:])
+                w.close(prov, final)
+                C.verify_stream(p, w)
+                with fitsio.FITS(p) as f:
+                    self.assertEqual(f[1].get_offsets()['data_start'] == before, res)
+                    for h in f:
+                        h.verify_checksum()
+                    cards = [sorted((r['name'], str(r['value']), r['comment']) for r in f[h].read_header().records()
+                                    if r['name'] not in ('CHECKSUM', 'DATASUM')) for h in (0, 1)]
+                    got[res] = (cards, f[1].read().tobytes())
+        self.assertEqual(got[False], got[True])
 
 
 if __name__ == '__main__':
