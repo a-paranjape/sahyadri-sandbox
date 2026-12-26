@@ -48,7 +48,7 @@ CDM = [
     '--site pegasus --queue regular --cosmo default --N 128 --L 100 --real 1 --sim-gpu --sim-nodes 2',
     '--site leap --queue workq --cosmo default --N 2048 --L 200 --real 91',
 ]
-SIDM = '--site swarm --queue workq --cosmo default --N 2048 --L 200 --real 81 --sidm 1'
+SIDM = '--site swarm --queue workq --cosmo default --N 2048 --L 200 --real 81 --sidm 1 --no-install-check'
 TIME = re.compile(r'20\d\d-\d\d-\d\d[T ][0-9:]+')
 SETUP = 'scripts/pkdgrav3_pipeline/production/setup_production.py'
 

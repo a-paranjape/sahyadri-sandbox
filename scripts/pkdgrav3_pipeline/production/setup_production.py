@@ -685,6 +685,8 @@ def main():
     ap.add_argument('--sidm-pmax', type=float, default=SIDM_DEFAULTS['pmax'],
                     help='dSIDMMaxPairProb: bound on the pair scattering probability (sub-steps split into passes)')
     ap.add_argument('--sidm-seed', type=int, default=None, help='iSIDMSeed (default: the initial-condition seed)')
+    ap.add_argument('--no-install-check', action='store_true',
+                    help='--sidm: write the files even if the SIDM pkdgrav3 is not on this machine (checks elsewhere)')
     ap.add_argument('--pkd-par', default='', metavar="'NAME = VALUE; ...'",
                     help='extra pkdgrav3 parameters appended to p.par (they override the lines above them)')
     ap.add_argument('--dprof', type=int, choices=(0, 1), default=None,
@@ -702,6 +704,9 @@ def main():
             if not S.get('pkd_sidm'):
                 sys.exit('--sidm: no SIDM install known on %s (SITES pkd_sidm); give --pkd-io-root' % a.site)
             a.pkd_io_root = S['pkd_sidm'].format(user=os.environ.get('USER', 'shadab'))
+        exe = os.path.join(a.pkd_io_root, 'build', 'pkdgrav3')
+        if not a.no_install_check and not os.access(exe, os.X_OK):
+            sys.exit('--sidm: no SIDM pkdgrav3 at %s: install it with install_sidm.sh, or give --pkd-io-root' % exe)
     elif a.sidm_w is not None:
         sys.exit('--sidm-w needs --sidm')
     parse_pkd_par(a.pkd_par)   # exits on a malformed list
