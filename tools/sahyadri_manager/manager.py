@@ -13,7 +13,7 @@
   manager.py status [--all]        one line per unfinished run, then failures, plan errors and unreadable budgets
   manager.py retry|ack|pause|resume <[site:]stem/rN>   the page's buttons: resubmit the failed stage / acknowledge the
                                    failure without resubmitting / pause or resume the automation
-  manager.py postprocess <run> vpot|xcorr|vprof|parquet|all   optional products (before the archive only)
+  manager.py postprocess <run> vpot|xcorr|vprof|dprof|parquet|all   optional products (before the archive only)
   manager.py act <action> key=value ...   any page action (values are strings: leave a key out instead of =0/false)
   manager.py schedule <stem/rN> [--priority N] [--at "YYYY-MM-DD HH:MM"]   queue the simulation (lower priority first)
   manager.py unschedule <stem/rN>
