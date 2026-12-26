@@ -168,6 +168,23 @@ CPU build to better than two CPU runs with different thread counts (positions rm
 amgr charges a GPU like one more core (a GPU node-hour = 33 units).
 ```
 
+## `scripts/pkdgrav3_pipeline/build_pkdgrav3_release.sh`
+
+Source: [build_pkdgrav3_release.sh](../../scripts/pkdgrav3_pipeline/build_pkdgrav3_release.sh)
+
+```text
+Build a released (tagged) pkdgrav3 beside the existing build of an install, for the rollout of a new version:
+  build_pkdgrav3_release.sh <pkdgrav3_io dir> <env script> <git tag, branch or commit> <new build name> [old build name]
+e.g. on swarm:
+  build_pkdgrav3_release.sh /user1/$USER/sahyadri_pipeline/pkdgrav3_io .../swarm/env_swarm.sh v3.5.1-snapcomp.2 build_sc2
+Run it with plain bash: a login shell drops the arguments on some sites; /etc/profile is read here if the environment
+script needs the module command. Check the MPI library printed at the end: it must be the one of the old build.
+Source: a new clone in <pkdgrav3_io>/src_<new build name>. The CMake settings (compiler, target architecture, CUDA, conda
+prefix, Python) are read from the CMakeCache.txt of the old build (default "build"), the third-party sources from its _deps.
+Neither the old build nor the install's pkdgrav3/ checkout is changed: running jobs are not affected. A run uses the
+new binary with SIM_BUILD=<new build name> in its run.conf (from its next start); removing the line goes back.
+```
+
 ## `scripts/pkdgrav3_pipeline/install_corrfunc.sh`
 
 Source: [install_corrfunc.sh](../../scripts/pkdgrav3_pipeline/install_corrfunc.sh)
