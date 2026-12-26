@@ -82,21 +82,25 @@ Procedure:
      - pegasus `~/sahyadri_pipeline/sahyadri-sandbox`
    - Then run `start_manager.sh stop` and `start` on pawna.
 
-## 3. Step 3: the SIDM 2048^3 run (r81, sigma/m = 1 cm^2/g)
+## 3. Step 3: the SIDM 2048^3 run (r3, sigma/m = 1 cm^2/g)
+
+**Changed on 26 Dec 2026: the realisation is r3, not r81** (the user's decision). The CDM r3 is finished, verified and
+archived (1 Dec) with full snapshots at all 13 `KEEP_FULL_Z`; r81 was at step 749 of 2126. The run itself still needs
+the user's separate approval.
 
 **The plan line**, for `~/.sahyadri_mgr/planned_runs.txt` on pawna. With `hold`, the manager sets the run up at once and registers it paused, so it can be checked before you start it from the page:
 ```
-swarm      workq    default    2048  200  81     4         sidm=1 post_site=pride hold
+swarm      workq    default    2048  200  3      4         sidm=1 post_site=pride hold
 ```
 - **Run and twin.**
-  - The run is `Sahyadri_L200N2048/default2048_sidm1/r81`, the SIDM twin of CDM `default2048/r81` (sim_81, running).
-  - It has the same seed (964025, `config/sims/seeds.txt`), hence the same initial conditions and particle IDs.
+  - The run is `Sahyadri_L200N2048/default2048_sidm1/r3`, the SIDM twin of CDM `default2048/r3` (pawna, archived in `/storage/shadab/sahyadri_sims`).
+  - It has the same seed (63048, `config/sims/seeds.txt`), hence the same initial conditions and particle IDs.
   - Priority 4 puts it ahead of the CDM r83–r90 (priority 5).
 - **Check before starting it**, in the run.conf the manager wrote on swarm:
   - `PKD_IO_ROOT=/user1/shadab/sahyadri_pipeline/pkdgrav3_sidm`, and `#SIM_BUILD=build_sc2` commented out;
   - `SIM_NCPU=60; SIM_MEM=480gb; SIM_WALL=72:00:00` and `SIM_NODES=3; SIM_MPIPROCS=2; SIM_PLACE=scatter:excl`;
-  - `DM_MODEL=sidm; SIDM_SIGMA=1; SIDM_W=0; SIDM_SEED=964025` and `DPROF=1`;
-  - `HALO_FORMAT=parquet`, the default for new runs. The CDM twin r81 was set up before that default, so it keeps FITS. Whether the twins' halo products should match (`both` or `fits` for the SIDM run) is the user's choice;
+  - `DM_MODEL=sidm; SIDM_SIGMA=1; SIDM_W=0; SIDM_SEED=63048` and `DPROF=1`;
+  - `HALO_FORMAT=parquet`, the default for new runs. The archive of CDM r3 has FITS and Parquet tables;
   - in p.par: `bDoSIDM`, `dSIDMCrossSection`, `dSIDMVelScale`, `dSIDMTimestepKappa`, `dSIDMMaxPairProb`, `nSIDMNeighbors`, `dSIDMMaxGravSteps`, `iSIDMSeed`.
 - **When it can start.**
   - The manager runs at most 2 simulations on swarm, counting those waiting in PBS (`config.json`, sites.swarm: `max_sim_running` 2).
@@ -145,10 +149,11 @@ swarm      workq    default    2048  200  81     4         sidm=1 post_site=prid
   - A new release goes into a new directory, is checked, and then `pkd_sidm` points to it (guide 20.1, row Update).
 - **Matched SIDM/CDM profile ratios** (guide 20, row "Stage dprof"):
   - The SIDM run's own dprof runs in its chain (`DPROF=1`), but the ratios need the CDM twin's profiles first.
-  - So run dprof on `default2048/r81` while its kept full snapshots are still on scratch, before its archive. After the merge, the command is `manager.py postprocess <run> dprof`.
-  - r81 was set up before the merge, so its run.conf has no `DPROF_*` lines.
-    - Its dprof job then takes `PP_NCPU`, `PP_MEM` and 24 h (`submit_pipeline.sh`), not the 20 cores, 160gb and 72 h that `post_site_conf.py` gives new runs on pride.
-    - No dprof job has been run yet on a run set up before the merge: check the first one.
+  - CDM r3 is archived on pawna without its `.trees` files. `halo_density_profile.py` then reads the halo tables
+    (Parquet, else FITS) of the archive (branch `dprof-archive`).
+  - The archive is read-only, so the profiles are written elsewhere (`$SAHYADRI_SCRATCH` = a directory with links to the archive).
+  - Put its `out_<snap>_dprof.npz` files into `/user1/shadab/sahyadri_scratch/halos/Sahyadri_L200N2048/default2048/r3/dprof/`
+    on pride (`/user1` is shared with swarm): the SIDM run's dprof looks for its twin there.
   - Otherwise, run the SIDM run's dprof again later: finished snapshots are skipped, and the ratios are added.
 
 ## 4. References

@@ -73,7 +73,7 @@ Removing or moving a line that has not started un-plans it; a run that started i
 | pegasus (IUCAA) | site `pegasus`, queue `project` (project budget, 96 h) or `regular` (user budget, 48 h) or `debug` (4 h); GPU `gpu=1 nodes=2`. Needs `amgr login` for budgets (below) |
 | second accounts | sites `swarajit-pegasus`, `swarajit-swarm`, `swarajit-pride` (README, "A second account") |
 | swarm / leap | site `swarm` or `leap`, queue `workq`; halo stages on pride with `post_site=pride` |
-| SIDM (self-interacting dark matter) | option `sidm=<sigma/m in cm^2/g>` [`sidm_w=<w km/s>`], e.g. `swarm workq default 2048 200 81 4 sidm=1 post_site=pride`: run `default2048_sidm1/r81`, twin of CDM `default2048/r81` (same ICs); swarm only (its SIDM install), 3 nodes x 60 cores at 2048^3; stage dprof in the chain. Guide section 20 |
+| SIDM (self-interacting dark matter) | option `sidm=<sigma/m in cm^2/g>` [`sidm_w=<w km/s>`], e.g. `swarm workq default 2048 200 3 4 sidm=1 post_site=pride`: run `default2048_sidm1/r3`, twin of CDM `default2048/r3` (same ICs); swarm only (its SIDM install), 3 nodes x 60 cores at 2048^3; stage dprof in the chain. Guide section 20 |
 | a run set up by hand | `python scripts/pkdgrav3_pipeline/production/setup_production.py --cosmo default --N 512 --L 200 --real 1 [--site S] [--schedule P]`, then `manager.py add <run.conf>` (or `add pegasus:<conf there>`; `--paused` to hold). `--schedule` registers and queues in one step |
 | run only on one queue once | `manager.py queue-once <run> <queue> [project]` |
 | start at a given time | `manager.py schedule <run> --priority P --at "YYYY-MM-DD HH:MM"` |
