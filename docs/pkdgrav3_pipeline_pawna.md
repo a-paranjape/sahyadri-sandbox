@@ -1186,9 +1186,9 @@ Before 26 Dec the staged path (pawna) ignored `SIM_BUILD`; `job_sim.pbs` now pas
 
 `build_sc2` = pkdgrav3 tag v3.5.1-snapcomp.2: `pInfoIn[].a` is set before the gravity interactions (it was uninitialised; it only enters
 the `bGravStep` sums). Tests, 128^3 (50 Mpc/h, 470 steps to z = 0), old and new build side by side in one PBS job, one CPU socket each:
-all particles identical (positions, velocities, IDs; steps 100, 280, 470; and after a restart of an old checkpoint) on pawna, swarm and
-pride. Wall time old -> new: pride 32:23 -> 24:11 and 32:06 -> 24:07 (sockets swapped), swarm 10:17 -> 8:34 (one run, shared node), pawna
-9:47 -> 9:41 (different jobs). Not measured at 2048^3. pkdgrav3 hangs, without an error, if `achTfFile` does not exist.
+all particles identical (positions, velocities, IDs; steps 100, 280, 470; and after a restart of an old checkpoint) on pawna, swarm
+(both accounts), pride, leap and pegasus (CPU build; the GPU build is not tested yet). Wall time old -> new: pride 32:23 -> 24:11 and 32:06 -> 24:07 (sockets swapped), leap 17:21 -> 14:32 and 17:00 -> 14:16
+(swapped), swarm 10:17 -> 8:34 and 11:25 -> 9:14 (shared nodes), pegasus 9:56 -> 7:41 (one run), pawna 9:47 -> 9:41 (different jobs). Not measured at 2048^3. pkdgrav3 hangs, without an error, if `achTfFile` does not exist.
 
 ## 16. TIFR sites pride and leap (merged into run-manager 25 Nov 2026)
 
