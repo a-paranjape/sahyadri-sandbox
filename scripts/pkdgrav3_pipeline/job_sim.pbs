@@ -15,7 +15,9 @@ export PKD_IO_ROOT
 # pkdgrav3's run-time environment: pawna (default) or SIM_ENV from run.conf (pegasus: tools/pegasus/env_pegasus.sh,
 # conda MPI; it sets mpirun_pegasus_args for launches on several nodes)
 source "${SIM_ENV:-$PKD_IO_ROOT/pkdgrav3/bench/phase0/env_pawna.sh}"
-(cd "$PKD_IO_ROOT/pkdgrav3" && git log -1 --format="pkdgrav3 source %h %s")
+# source of the binary: src_<SIM_BUILD> (build_pkdgrav3_release.sh), else the install's checkout
+PKD_SRC=$PKD_IO_ROOT/src_${SIM_BUILD:-none}; [ -d "$PKD_SRC" ] || PKD_SRC=$PKD_IO_ROOT/pkdgrav3
+(cd "$PKD_SRC" && git log -1 --format="pkdgrav3 source %h %s")
 if [ -n "$PKD_PAR" ]; then
   [ -f "$PKD_PAR" ] || { stamp "PKD_PAR=$PKD_PAR not found"; exit 1; }
   PAR=$PKD_PAR
@@ -77,6 +79,7 @@ NTH=${PBS_NCPUS:-$SIM_NCPU}
 # submit_pipeline.sh then asks for ngpus=1 per node. SIM_BUILD overrides the build directory.
 PKD_BIN=$PKD_IO_ROOT/${SIM_BUILD:-$([ "${SIM_GPU:-0}" = 1 ] && echo build_gpu || echo build)}/pkdgrav3
 [ -x "$PKD_BIN" ] || { stamp "pkdgrav3 binary $PKD_BIN missing"; exit 1; }
+stamp "pkdgrav3 binary $PKD_BIN"
 [ "${SIM_GPU:-0}" = 1 ] && stamp "GPU build $PKD_BIN; GPUs: $(nvidia-smi -L 2>/dev/null | tr '\n' ' ' || echo 'nvidia-smi not found')"
 # MPI ranks: SIM_MPIPROCS per node on SIM_NODES nodes (pegasus); NTH threads per rank
 NRANK=$(( ${SIM_NODES:-1} * ${SIM_MPIPROCS:-1} ))
@@ -186,7 +189,7 @@ if [ "${SIM_STAGING:-0}" = 1 ]; then
   df -h /var/tmp | tail -1
   env RUNDIR="$SIM_DIR" PAR="$( [ -z "$CHK" ] && readlink -f "$PAR")" RESTART="$CHK" DEST="$PKC_DIR" \
       STAGE="$STAGE_DIR" CHKSTAGE=1 CHKDEST="$SIM_DIR/checkpoints" KEEPCHK="${SIM_KEEPCHK:-2}" NTH="$NTH" \
-      PKD_IO_ROOT="$PKD_IO_ROOT" bash "$PKD_IO_ROOT/pkdgrav3/tools/staging/run_staged.pbs"
+      PKD_IO_ROOT="$PKD_IO_ROOT" BIN="$PKD_BIN" bash "$PKD_IO_ROOT/pkdgrav3/tools/staging/run_staged.pbs"
   rc=$?
   if grep -q "data left in" staged.$J.log; then
     # a clean stop (pkdgrav3 rc 0) stays clean when the restart needs nothing that was left: all snapshot files on

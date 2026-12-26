@@ -462,6 +462,18 @@ def write(path, text, force, mode=0o644):
     os.chmod(path, mode)
 
 
+PKD_BUILD = 'build_sc2'   # released pkdgrav3 for new runs (v3.5.1-snapcomp.2, build_pkdgrav3_release.sh); GPU: build_gpu_sc2
+
+
+def sim_build(a):
+    """The SIM_BUILD line of run.conf: the released build if this install has it, else a comment (job_sim.pbs then
+    uses ``build`` / ``build_gpu``)."""
+    b = PKD_BUILD.replace('build_', 'build_gpu_') if getattr(a, 'sim_gpu', False) else PKD_BUILD
+    if os.path.exists(os.path.join(a.pkd_io_root, b, 'pkdgrav3')):
+        return 'SIM_BUILD=%s      # pkdgrav3 binary $PKD_IO_ROOT/$SIM_BUILD/pkdgrav3 (v3.5.1-snapcomp.2)' % b
+    return '#SIM_BUILD=%s     # pkdgrav3 build directory; not in this install: build / build_gpu is used' % b
+
+
 def site_block(a, R):
     """run.conf lines that depend on the site."""
     if a.site in ('swarm', 'pride', 'leap'):
@@ -892,7 +904,7 @@ HALO_FORMAT=parquet
            stem=stem, r=r, N=N, L='%g' % L, nout=len(a_out), sub=SUBSAMPLES,
            sim_n=R['SIM'][0], sim_m=R['SIM'][1], sim_w=R['SIM'][2], rs_n=R['RS'][0], rs_m=R['RS'][1], rs_w=R['RS'][2], rs_nodes=(R['RS'][3] if len(R['RS']) > 3 else 1),
            ct_n=R['CT'][0], ct_m=R['CT'][1], ct_w=R['CT'][2], pp_n=R['PP'][0], pp_m=R['PP'][1], pp_w=R['PP'][2],
-           site_block=site_block(a, R), rs_local=1 if a.site == 'pawna' else 0, margin=margin, chk_int=a.check_interval, chk_bpp=48 if a.no_int_pos else 36, rs_batch=a.rs_batch, fi_n=R['FITS'][0], fi_m=R['FITS'][1], fi_w=R['FITS'][2], vf_n=verify_resources(N, a.site, a.queue)[0], vf_m=verify_resources(N, a.site, a.queue)[1], vf_w=verify_resources(N, a.site, a.queue)[2], vf_p=verify_resources(N, a.site, a.queue)[3], pq_n=parquet_resources(N)[0], pq_m=parquet_resources(N)[1],
+           site_block=site_block(a, R) + '\n' + sim_build(a), rs_local=1 if a.site == 'pawna' else 0, margin=margin, chk_int=a.check_interval, chk_bpp=48 if a.no_int_pos else 36, rs_batch=a.rs_batch, fi_n=R['FITS'][0], fi_m=R['FITS'][1], fi_w=R['FITS'][2], vf_n=verify_resources(N, a.site, a.queue)[0], vf_m=verify_resources(N, a.site, a.queue)[1], vf_w=verify_resources(N, a.site, a.queue)[2], vf_p=verify_resources(N, a.site, a.queue)[3], pq_n=parquet_resources(N)[0], pq_m=parquet_resources(N)[1],
            pq_w=parquet_resources(N)[2], fr=force_res, rsb=R['RS_BLOCKS'],
            rsw=R['RS_WRITERS'], ppn=R['PP_NPROC'], ppgrid=min(N, 1024), ctdiv='5' if N >= 1024 else '', potstats=potential_stats(N, L, om, len(a_out) - 1))
         write(os.path.join(sdir, 'run.conf'), conf, a.force)

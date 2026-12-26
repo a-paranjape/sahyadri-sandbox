@@ -70,6 +70,7 @@ Run with the pipeline's Python (numpy, scipy), e.g. /storage/shadab/pipeline_tes
 - [`same_content`](#same_content) - path exists and holds text, apart from '#' comment lines (the set-up time).
 - [`write_shared`](#write_shared) - A file of the set-up directory, shared by its realisations (archived with each run): left untouched (and its mtime with it) when only its comments would change, so setting up another realisation does not make the kept files of the runs already verified or archived look changed.
 - [`write`](#write) - Write `text` to `path` with permissions `mode`; exits if it exists unless `force`.
+- [`sim_build`](#sim_build) - The SIM\_BUILD line of run.conf: the released build if this install has it, else a comment (job\_sim.pbs then uses `build` / `build_gpu`).
 - [`site_block`](#site_block) - run.conf lines that depend on the site.
 - [`schedule_run`](#schedule_run) - Register `conf` with the running run manager and queue its simulation (through the manager's socket).
 - [`main`](#main) - Command line (argparse, see `--help`): set up the directories and configuration files of production runs for the given box, particle number, cosmologies and realisations on a site.
@@ -292,6 +293,15 @@ write(path, text, force, mode=420)
 ```
 
 Write `text` to `path` with permissions `mode`; exits if it exists unless `force`.
+
+## sim_build
+
+```python
+sim_build(a)
+```
+
+The SIM\_BUILD line of run.conf: the released build if this install has it, else a comment (job\_sim.pbs then
+uses `build` / `build_gpu`).
 
 ## site_block
 

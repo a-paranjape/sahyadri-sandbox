@@ -1173,6 +1173,23 @@ process per snapshot, which loads the new module with the old job's arguments (t
 a `run.conf`, reload it in the manager (`reload_conf`); for a swarm/pegasus run refresh the mirror config first
 (`manager.mirror_conf`).
 
+### 15.6 New pkdgrav3 versions (SIM_BUILD; v3.5.1-snapcomp.2, 26 Dec 2026)
+
+`SIM_BUILD=<dir>` in run.conf selects the binary `$PKD_IO_ROOT/<dir>/pkdgrav3` (default `build`, GPU `build_gpu`). It is read when
+a simulation job starts, so a running job keeps its binary and the run changes at its next restart; deleting the line goes
+back. A new version is built beside the old one with `build_pkdgrav3_release.sh` (settings from the old build's CMake cache, source in
+`src_<dir>`; the old build and the install's `pkdgrav3/` checkout, whose staging tools running jobs use, stay as they are). It stops if the
+new binary links another MPI library than the old one (seen on pawna when the MPI module was not loaded). `setup_production.py` writes
+`SIM_BUILD=build_sc2` (GPU `build_gpu_sc2`) for new runs if that build exists in the install.
+
+Before 26 Dec the staged path (pawna) ignored `SIM_BUILD`; `job_sim.pbs` now passes the binary to `run_staged.pbs`.
+
+`build_sc2` = pkdgrav3 tag v3.5.1-snapcomp.2: `pInfoIn[].a` is set before the gravity interactions (it was uninitialised; it only enters
+the `bGravStep` sums). Tests, 128^3 (50 Mpc/h, 470 steps to z = 0), old and new build side by side in one PBS job, one CPU socket each:
+all particles identical (positions, velocities, IDs; steps 100, 280, 470; and after a restart of an old checkpoint) on pawna, swarm and
+pride. Wall time old -> new: pride 32:23 -> 24:11 and 32:06 -> 24:07 (sockets swapped), swarm 10:17 -> 8:34 (one run, shared node), pawna
+9:47 -> 9:41 (different jobs). Not measured at 2048^3. pkdgrav3 hangs, without an error, if `achTfFile` does not exist.
+
 ## 16. TIFR sites pride and leap (merged into run-manager 25 Nov 2026)
 
 Branch `pride-probe` (probe of the TIFR theory clusters, 20–23 Nov; notes in
