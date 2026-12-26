@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """post_site_conf.py: run the halo stages of a run on another TIFR cluster that shares its Lustre /user1.
 
-A swarm or leap run (simulation there) gets its post-processing stages (rockstar, ctrees, vahc, vpot, fits, parquet,
-verify, xcorr, vprof) on POST_SITE (pride). Run this script **on the post site**, with that site's install (its
+A swarm or leap run (simulation there) gets its post-processing stages (rockstar, ctrees, vahc, vpot, dprof, fits,
+parquet, verify, xcorr, vprof) on POST_SITE (pride). Run this script **on the post site**, with that site's install (its
 SANDBOX and CODES are taken from where this script lives):
 
     /user1/shadab/sahyadri_pride/codes/venv/bin/python \\
@@ -12,7 +12,8 @@ SANDBOX and CODES are taken from where this script lives):
 It writes ``<run dir>/run.post_<site>.conf``: the run's run.conf with
 
   * the paths of this install (SANDBOX, CODES, PKD_IO_ROOT), SITE=<site>, its queue (no project);
-  * the halo-stage resources of <site> (setup_production.py resources_<site>: RS_*, CT_*, PP_*, FITS_*, PQ_*, VF_*);
+  * the halo-stage resources of <site> (setup_production.py resources_<site>: RS_*, CT_*, PP_*, FITS_*, PQ_*, VF_*;
+    DPROF_* where the run.conf has them, setup_production.dprof_resources);
   * Rockstar writing to the halo directory directly (RS_LOCAL_OUT=0, RS_PLACE=scatter);
   * everything else unchanged: SCRATCH, LOGS, STEM, REAL, retention settings. The post-site jobs therefore read the
     snapshots where the simulation writes them and write the halo products, job logs and events into the run's own
@@ -36,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import setup_production as sp  # noqa: E402
 
-POST_STAGES = 'rockstar, ctrees, vahc, vpot, fits, parquet, verify, xcorr, vprof'
+POST_STAGES = 'rockstar, ctrees, vahc, vpot, dprof, fits, parquet, verify, xcorr, vprof'
 MARK0 = '# ---- post-processing site (post_site_conf.py)'
 MARK1 = '# ---- end post-processing site'
 SHARED = ('swarm', 'leap', 'pride')     # the clusters that share /user1
@@ -91,11 +92,13 @@ def post_text(conf_text, kv, site, sim_conf):
         (r'RS_LOCAL_OUT=', 'RS_LOCAL_OUT=0          # Rockstar writes to the halo directory (Lustre) directly'),
         (r'RS_PLACE=', 'RS_PLACE=scatter        # a multi-node Rockstar job shares the nodes with other jobs'),
     ]
+    # replaced where the run.conf has them, never added (run.conf files from before stage dprof stay as they were)
+    opt = [(r'DPROF_NCPU=', 'DPROF_NCPU=%d; DPROF_MEM=%s; DPROF_WALL=%s' % sp.dprof_resources(N, R))]
     lines, seen = [], set()
     i0 = conf_text.find('\n' + MARK0)
     body = conf_text if i0 < 0 else conf_text[:i0 + 1]
     for line in body.splitlines():
-        for pre, new in repl:
+        for pre, new in repl + opt:
             if line.startswith(pre):
                 line = new
                 seen.add(pre)

@@ -7,8 +7,8 @@ Source: [post_site_conf.py](../../../../../scripts/pkdgrav3_pipeline/production/
 ```text
 post_site_conf.py: run the halo stages of a run on another TIFR cluster that shares its Lustre /user1.
 
-A swarm or leap run (simulation there) gets its post-processing stages (rockstar, ctrees, vahc, vpot, fits, parquet,
-verify, xcorr, vprof) on POST_SITE (pride). Run this script **on the post site**, with that site's install (its
+A swarm or leap run (simulation there) gets its post-processing stages (rockstar, ctrees, vahc, vpot, dprof, fits,
+parquet, verify, xcorr, vprof) on POST_SITE (pride). Run this script **on the post site**, with that site's install (its
 SANDBOX and CODES are taken from where this script lives):
 
     /user1/shadab/sahyadri_pride/codes/venv/bin/python \
@@ -18,7 +18,8 @@ SANDBOX and CODES are taken from where this script lives):
 It writes ``<run dir>/run.post_<site>.conf``: the run's run.conf with
 
   * the paths of this install (SANDBOX, CODES, PKD_IO_ROOT), SITE=<site>, its queue (no project);
-  * the halo-stage resources of <site> (setup_production.py resources_<site>: RS_*, CT_*, PP_*, FITS_*, PQ_*, VF_*);
+  * the halo-stage resources of <site> (setup_production.py resources_<site>: RS_*, CT_*, PP_*, FITS_*, PQ_*, VF_*;
+    DPROF_* where the run.conf has them, setup_production.dprof_resources);
   * Rockstar writing to the halo directory directly (RS_LOCAL_OUT=0, RS_PLACE=scatter);
   * everything else unchanged: SCRATCH, LOGS, STEM, REAL, retention settings. The post-site jobs therefore read the
     snapshots where the simulation writes them and write the halo products, job logs and events into the run's own

@@ -13,7 +13,7 @@
   manager.py status [--all]        one line per unfinished run, then failures, plan errors and unreadable budgets
   manager.py retry|ack|pause|resume <[site:]stem/rN>   the page's buttons: resubmit the failed stage / acknowledge the
                                    failure without resubmitting / pause or resume the automation
-  manager.py postprocess <run> vpot|xcorr|vprof|parquet|all   optional products (before the archive only)
+  manager.py postprocess <run> vpot|xcorr|vprof|dprof|parquet|all   optional products (before the archive only)
   manager.py act <action> key=value ...   any page action (values are strings: leave a key out instead of =0/false)
   manager.py schedule <stem/rN> [--priority N] [--at "YYYY-MM-DD HH:MM"]   queue the simulation (lower priority first)
   manager.py unschedule <stem/rN>
@@ -198,14 +198,14 @@ SITE_LIMIT_KEYS = ('max_sim_running', 'max_sim_queued', 'max_sim_restarts', 'max
                    'max_pbs_queued')
 # requested wall time of a stage in run.conf (and submit_pipeline.sh's default when the key is not set)
 STAGE_WALL = dict(sim=('SIM_WALL', '24:00:00'), rockstar=('RS_WALL', '12:00:00'), ctrees=('CT_WALL', '08:00:00'),
-                  vahc=('PP_WALL', '24:00:00'), vpot=('PP_WALL', '24:00:00'), fits=('FITS_WALL', '06:00:00'),
+                  vahc=('PP_WALL', '24:00:00'), vpot=('PP_WALL', '24:00:00'), dprof=('DPROF_WALL', '24:00:00'), fits=('FITS_WALL', '06:00:00'),
                   parquet=('PQ_WALL', '02:00:00'), xcorr=('XC_WALL', '24:00:00'), ximult=('XM_WALL', '06:00:00'),
                   vprof=('VPROF_WALL', '48:00:00'), verify=('VF_WALL', '12:00:00'), archive=('AR_WALL', '72:00:00'),
                   archb=('AR_WALL', '72:00:00'))
 # cores and memory of a stage's job (run.conf keys and submit_pipeline.sh defaults), for placing it on a node
 STAGE_RES = dict(sim=('SIM_NCPU', 'SIM_MEM', 192, '700gb'), rockstar=('RS_NCPU', 'RS_MEM', 64, '480gb'),
                  ctrees=('CT_NCPU', 'CT_MEM', 2, '32gb'), vahc=('PP_NCPU', 'PP_MEM', 16, '400gb'),
-                 vpot=('PP_NCPU', 'PP_MEM', 16, '400gb'), fits=('FITS_NCPU', 'FITS_MEM', 16, '100gb'),
+                 vpot=('PP_NCPU', 'PP_MEM', 16, '400gb'), dprof=('DPROF_NCPU', 'DPROF_MEM', 16, '400gb'), fits=('FITS_NCPU', 'FITS_MEM', 16, '100gb'),
                  parquet=('PQ_NCPU', 'PQ_MEM', 8, '16gb'), xcorr=('XC_NCPU', 'XC_MEM', 16, '16gb'),
                  ximult=('XM_NCPU', 'XM_MEM', 32, '32gb'), vprof=('VPROF_NCPU', 'VPROF_MEM', 32, '160gb'),
                  verify=('VF_NCPU', 'VF_MEM', 8, '32gb'))
@@ -226,9 +226,13 @@ POST = ['ctrees', 'vahc', 'fits', 'verify']
 def post_of(E):
     """Post-processing stages of a run, in order: with PARQUET=1 in run.conf, stage parquet (Parquet copy of the FITS,
     archived and verified with them) between fits and verify. Not with HALO_FORMAT=both|parquet: the fits stage then
-    writes the Parquet files in the same pass (compress_halo_outputs.py --format), there is no copy to make."""
+    writes the Parquet files in the same pass (compress_halo_outputs.py --format), there is no copy to make. With
+    DPROF=1, stage dprof (individual halo profiles, job_dprof.pbs) after vahc."""
     onepass = (E.get('HALO_FORMAT') or 'fits').strip().lower() in ('both', 'parquet')
-    return ['ctrees', 'vahc', 'fits', 'parquet', 'verify'] if E.get('PARQUET', '0') == '1' and not onepass else POST
+    out = ['ctrees', 'vahc', 'fits', 'parquet', 'verify'] if E.get('PARQUET', '0') == '1' and not onepass else list(POST)
+    if E.get('DPROF', '0') == '1':
+        out.insert(out.index('vahc') + 1, 'dprof')
+    return out
 LOCAL = 'pawna'
 SSH_OPTS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=30', '-o', 'ServerAliveInterval=30',
             '-o', 'ControlMaster=auto', '-o', 'ControlPersist=600']
@@ -678,6 +682,15 @@ def swap_alert(mem, cfg):
             '(%s): the simulation and its drain may hang' % (rate, dt / 60, swap, avail, when))
 
 
+def model_tag(opts):
+    """Run-name suffix of a plan line's dark-matter model (as setup_production.model_tag): '' for CDM, '_sidm1',
+    '_sidm10w100' for the options sidm=<sigma/m cm^2/g> [sidm_w=<w km/s>]."""
+    if 'sidm' not in opts:
+        return ''
+    f = lambda v: ('%g' % float(v)).replace('.', 'p').replace('+', '')
+    return '_sidm%s%s' % (f(opts['sidm']), ('w%s' % f(opts['sidm_w'])) if opts.get('sidm_w') else '')
+
+
 def read_plan(path):
     """planned_runs.txt -> [dict(site, queue, cosmo, N, L, real, priority, opts, line, lineno, name)]; malformed lines
     come back with 'error'."""
@@ -698,7 +711,7 @@ def read_plan(path):
                 k, _, v = o.partition('=')
                 opts[k] = v if _ else True
             for r in reals_of(reals):
-                stem = 'Sahyadri_L%sN%d/%s%d' % (fmt_l(L), int(N), cosmo, int(N))
+                stem = 'Sahyadri_L%sN%d/%s%d%s' % (fmt_l(L), int(N), cosmo, int(N), model_tag(opts))
                 out.append(dict(site=site, queue=queue, cosmo=cosmo, N=int(N), L=float(L), real=r, priority=int(prio),
                                 opts=opts, line=line, lineno=i, stem=stem,
                                 name=('' if site == LOCAL else site + ':') + '%s/r%d' % (stem, r)))
@@ -1308,7 +1321,7 @@ class Run:
         if (not self.E.get('ARCHIVE') and v and int(v.get('ok', 0)) and D['sim_done'] and not D['active']
                 and len(D['rs_done']) == len(self.outs)):
             return 'verified (no archive)'
-        for st in ('archive', 'verify', 'vprof', 'xcorr', 'parquet', 'fits', 'vpot', 'vahc', 'ctrees'):
+        for st in ('archive', 'verify', 'vprof', 'xcorr', 'parquet', 'fits', 'dprof', 'vpot', 'vahc', 'ctrees'):
             j = D['last'].get(st)
             if j and j['status'] in ('submitted', 'queued', 'held', 'running', 'exiting'):
                 return st
@@ -1633,9 +1646,16 @@ class Manager:
         args = ['--site', site_kind(P['site'], self.cfg), '--queue', P['queue'], '--cosmo', P['cosmo'], '--N', str(P['N']), '--L', '%g' % P['L'],
                 '--real', str(P['real']), '--root', root]
         for k, flag in (('archive', '--archive'), ('keep_full_z', '--keep-full-z'), ('keep_pct', '--keep-pct'),
-                        ('nodes', '--sim-nodes'), ('rs_batch', '--rs-batch'), ('rs_nodes', '--rs-nodes')):
+                        ('nodes', '--sim-nodes'), ('rs_batch', '--rs-batch'), ('rs_nodes', '--rs-nodes'),
+                        # SIDM (setup_production.py --sidm ...) and extra pkdgrav3 parameters, another pkdgrav3 install
+                        ('sidm', '--sidm'), ('sidm_w', '--sidm-w'), ('sidm_kappa', '--sidm-kappa'),
+                        ('sidm_pmax', '--sidm-pmax'), ('sidm_seed', '--sidm-seed'), ('sidm_neighbors', '--sidm-neighbors'),
+                        ('sidm_max_grav_steps', '--sidm-max-grav-steps'), ('pkd_par', '--pkd-par'), ('pkd', '--pkd-io-root'),
+                        ('dprof', '--dprof')):
             if k in o:
                 args += [flag, str(o[k])]
+        if str(o.get('int_pos', '1')).lower() in ('0', 'false', 'no'):
+            args += ['--no-int-pos']
         if str(o.get('gpu', '0')).lower() in ('1', 'true', 'yes'):
             args += ['--sim-gpu']          # pegasus GPU nodes (3 nodes by default from 2048^3)
         if remote:
@@ -3150,7 +3170,7 @@ class Manager:
             self.archive_batch(run, D)
         except MaintWait as e:      # the batch waits; Rockstar and the rest may still go in
             run.maint_msg = str(e)
-        if D['active'] and any(j['stage'] in ('ctrees', 'vahc', 'vpot', 'fits', 'parquet', 'xcorr', 'vprof', 'verify', 'archive')
+        if D['active'] and any(j['stage'] in ('ctrees', 'vahc', 'vpot', 'dprof', 'fits', 'parquet', 'xcorr', 'vprof', 'verify', 'archive')
                                for j in D['active']):
             return 0
         if self.qinfo(run)['state'] == 'closed':     # nothing new into a closed queue (drain: post-processing goes on)
@@ -3622,8 +3642,8 @@ class Manager:
         if act == 'postprocess':
             # optional products (postprocess.sh): vpot -> fits -> verify; xcorr -> verify; parquet -> verify (PARQUET=1); all. Before the archive only:
             # they change kept files, and the archive is read-only once checked
-            chains = dict(vpot='vpot,fits,verify', xcorr='xcorr,verify', vprof='vprof,verify',
-                          all='vpot,fits,xcorr,vprof,verify')
+            chains = dict(vpot='vpot,fits,verify', xcorr='xcorr,verify', vprof='vprof,verify', dprof='dprof,verify',
+                          all='vpot,fits,xcorr,vprof,dprof,verify')
             if 'parquet' in post_of(run.E):      # FITS written again: the Parquet copy too (not with HALO_FORMAT both|parquet)
                 chains = {k: v.replace('fits,', 'fits,parquet,') for k, v in chains.items()}
                 # the Parquet copy again, then verify: when verify refused the order of the fits and parquet stages

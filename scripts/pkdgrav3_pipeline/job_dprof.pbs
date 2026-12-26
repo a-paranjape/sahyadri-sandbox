@@ -1,0 +1,40 @@
+#!/bin/bash -l
+# Stage dprof (optional; CDM and SIDM runs): individual halo dark-matter profiles from all particles of the .pkc
+# snapshots and the consistent-trees catalogues out_<snap>.trees (post-process/halo_density_profile.py): per host
+# halo with >= DPROF_NMIN particles, density, enclosed mass, circular velocity, velocity dispersions and anisotropy
+# in bins of r/Rvir, shapes, the Power et al. (2003) convergence radius, NFW and cored-NFW fits, and for SIDM runs
+# the radius of one scatter per particle over the age of the universe; stacked profiles per mass bin. An SIDM run
+# with a CDM twin (same realisation, name without the _sidm... suffix) also gets the matched profile ratios.
+#   in the chain after vahc when run.conf has DPROF=1 (setup_production.py --dprof 1, plan option dprof=1)
+#   submit_pipeline.sh <run.conf> --stages dprof,verify   (postprocess.sh dprof; manager page: post-processing)
+# Config (all optional):
+#   DPROF_SNAPS    full (default): the snapshots whose full particle data are kept (KEEP_FULL_Z / KEEP_FULL_SNAPS);
+#                  all; last; or a list, e.g. 12,40,99
+#   DPROF_NMIN     particles in Mvir of the smallest halo (default 1000)
+#   DPROF_ARGS     other options of halo_density_profile.py (--subhalos, --nbins, --rmin, --rmax, --recentre,
+#                  --nfit, --mbins)
+#   DPROF_NCPU, DPROF_MEM, DPROF_WALL   resources (default PP_NCPU cores, PP_MEM, 24 h; submit_pipeline.sh)
+# Output: $HALO_DIR/dprof/out_<snap>_dprof.npz (+ out_<snap>_dprof_twin.npz), kept with the run. Restart: rerun;
+# snapshots with profiles are skipped (the twin file is redone when both runs have the profiles).
+set -u
+source "${PIPE_ENV:?pass -v CONF=...,PIPE_ENV=<repo>/scripts/pkdgrav3_pipeline/pipeline_env.sh}"
+NS=$(grep -c . "$SIM_DIR/snapnames.txt")
+case "${DPROF_SNAPS:-full}" in
+  full) SNAPS=$(PYTHONPATH=$SANDBOX/scripts/pkdgrav3_pipeline "$PY" -c "
+import retention
+E = retention.load_conf('$CONF')
+print(','.join(str(s) for s in retention.keep_full_snaps(E, retention.planned_outputs(E))))") || exit 1 ;;
+  all)  SNAPS=0-$((NS - 1)) ;;
+  last) SNAPS=$((NS - 1)) ;;
+  *)    SNAPS=$DPROF_SNAPS ;;
+esac
+[ -n "$SNAPS" ] || { stamp "dprof: no snapshots selected"; exit 1; }
+W=${NCPUS:-${DPROF_NCPU:-16}}
+export DM_MODEL=${DM_MODEL:-cdm} SIDM_SIGMA=${SIDM_SIGMA:-0} SIDM_W=${SIDM_W:-0}
+stamp "dprof: snapshots $SNAPS; model $DM_MODEL${SIDM_SIGMA:+ (sigma/m $SIDM_SIGMA, w $SIDM_W)}; nmin ${DPROF_NMIN:-1000}; $W threads"
+PYTHONPATH=$PP /usr/bin/time -v "$PY" -W ignore "$PP/halo_density_profile.py" "$STEM" --real "$REAL" --snaps "$SNAPS" \
+    --nmin "${DPROF_NMIN:-1000}" --threads "$W" ${DPROF_ARGS:-} 2> "$LOGS/dprof_time.${PBS_JOBID%%.*}.log"
+rc=$?
+grep -E "Elapsed|Maximum resident" "$LOGS/dprof_time.${PBS_JOBID%%.*}.log"
+stamp "dprof stage exit $rc; $(ls "$HALO_DIR"/dprof/out_*_dprof.npz 2>/dev/null | wc -l) snapshots with profiles"
+exit $rc

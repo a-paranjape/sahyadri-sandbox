@@ -4,7 +4,7 @@
 
 Generated from the docstrings of the Python modules and the header comments of the shell and PBS scripts by [`tools/gen_api_docs.py`](../../tools/gen_api_docs.py). Guides: [pkdgrav3 pipeline on pawna](../pkdgrav3_pipeline_pawna.md), [run manager](../../tools/sahyadri_manager/README.md), [halo potential tools handover](../handover_xcorr_vprof.md).
 
-- [Shell and PBS scripts](scripts.md) (47 scripts)
+- [Shell and PBS scripts](scripts.md) (49 scripts)
 
 ## `tools/sahyadri_manager/`
 
@@ -55,6 +55,7 @@ Generated from the docstrings of the Python modules and the header comments of t
 | [`correlations.py`](scripts/post-process/correlations.md) | Clustering statistics in a periodic box: two-point correlation functions (`TwoPointCorrelationFunctionPeriodic`, pair counts with a C kernel and the analytic RR of the box) and power spectra (`PowerSpectrum`: CIC or NGP density on a grid, FFT, binned P(k), cross spectra). |
 | [`correlations_old.py`](scripts/post-process/correlations_old.md) | Earlier version of `correlations.py` (kept for reference; `correlations.py` is the one in use). |
 | [`fits_to_parquet.py`](scripts/post-process/fits_to_parquet.md) | Stage parquet: a Parquet copy of a run's compressed FITS halo tables and trees, in a parallel directory with the same names (FITS stays the reference; the Parquet directory can be dropped without touching it). |
+| [`halo_density_profile.py`](scripts/post-process/halo_density_profile.md) | halo\_density\_profile.py: individual dark-matter profiles of halos (stage dprof; CDM and SIDM runs). |
 | [`halo_parquet.py`](scripts/post-process/halo_parquet.md) | One-pass Parquet output of the halo converter, and readers of the halo tables in either format. |
 | [`halo_potential_xcorr.py`](scripts/post-process/halo_potential_xcorr.md) | Halo-halo potential cross-correlation: for host halos in mass bins A and B, statistics of the per-halo potentials phi (the pipeline's .vpot columns: mean particle potential within rs, R200b, 0.5/1/1.5 Rvir, ...) over all halo pairs (i in A, j in B) at comoving separation r (Mpc/h), for several phi columns at once. |
 | [`halo_table_io.py`](scripts/post-process/halo_table_io.md) | halo\_table\_io.py: the value-added halo tables out\_&lt;snap&gt;.vahc, .tens and .vpot (vahc\_fast.py), as text or binary. |
@@ -140,4 +141,10 @@ Generated from the docstrings of the Python modules and the header comments of t
 |---|---|
 | [`check_site_copies.py`](scripts/web_release/check_site_copies.md) | Check (or refresh) the copy of pkcreader.py that the website serves. |
 | [`publish_to_sahyadri.py`](scripts/web_release/publish_to_sahyadri.md) | Prepare and send Sahyadri data (parquet halo catalogs, 1 % .pkc subsample) from the pawna archive to the Sahyadri web server. Standard library only. Run on pawna. |
+
+## `tools/merge_checks/`
+
+| Module | Summary |
+|---|---|
+| [`cdm_unchanged.py`](tools/merge_checks/cdm_unchanged.md) | After merging run-manager and run-manager-sidm: check that CDM set-ups and the manager's handling of the production plan are what run-manager gives, and show what an SIDM set-up gets. Changes nothing outside a new temporary directory (printed at the end; delete it afterwards). |
 
