@@ -74,6 +74,7 @@ usage:
 - [`merged_file`](#merged_file) - Name stored in locations column FitsFile: the merged tree file of the reference format (the FITS if it is written, else the Parquet file).
 - [`parse_tree_tile`](#parse_tree_tile) - --merge-trees, worker: one tree\_X\_Y\_Z.dat -&gt; its rows in FITS byte order in a temporary raw file.
 - [`merged_cards`](#merged_cards) - Header cards NTILES, NTREES, TILEnnnn of the merged tree file; `tiles`: (file, first row, rows, trees).
+- [`reserve_cards`](#reserve_cards) - Placeholders of `merged_cards` with numbers wider than any real ones: a value and comment that do not fit in one card take a second one (CONTINUE), which must be reserved as well.
 - [`convert_trees_merged`](#convert_trees_merged) - --merge-trees: all tree\_X\_Y\_Z.dat -&gt; one tree\_0\_0\_0.fits.gz. The files are parsed in parallel (--nproc) into temporary raw files, appended here in name order (each removed once appended), compressed once (pigz, --threads) and verified by streaming (StreamTable). Returns (results, {tile: (roots, first rows in the merged file)}).
 - [`merged_tile_rows`](#merged_tile_rows) - {tile: (roots, first rows)} of an existing merged tree file (restart: locations still to write), from its TILEnnnn cards and its Tree\_root\_ID column, read by streaming (FITS or Parquet by the file name).
 - [`merged_tile_rows_parquet`](#merged_tile_rows_parquet) - `merged_tile_rows` of a Parquet merged tree file: TILEnnnn from the header, Tree\_root\_ID in batches.
@@ -470,6 +471,15 @@ merged_cards(tiles)
 ```
 
 Header cards NTILES, NTREES, TILEnnnn of the merged tree file; `tiles`: (file, first row, rows, trees).
+
+## reserve_cards
+
+```python
+reserve_cards(files)
+```
+
+Placeholders of `merged_cards` with numbers wider than any real ones: a value and comment that do not fit in
+one card take a second one (CONTINUE), which must be reserved as well.
 
 ## convert_trees_merged
 

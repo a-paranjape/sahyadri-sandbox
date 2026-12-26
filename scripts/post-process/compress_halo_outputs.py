@@ -899,6 +899,12 @@ def merged_cards(tiles):
             [card('TILE%04d' % i, '%s %d %d %d' % t, 'file, first row, rows, trees') for i, t in enumerate(tiles)])
 
 
+def reserve_cards(files):
+    """Placeholders of ``merged_cards`` with numbers wider than any real ones: a value and comment that do not fit in
+    one card take a second one (CONTINUE), which must be reserved as well."""
+    return merged_cards([(os.path.basename(p), 10**12 - 1, 10**11 - 1, 10**10 - 1) for p in files])
+
+
 def convert_trees_merged(files, args, run_cards, run_prov):
     """--merge-trees: all tree_X_Y_Z.dat -> one tree_0_0_0.fits.gz. The files are parsed in parallel (--nproc)
     into temporary raw files, appended here in name order (each removed once appended), compressed once (pigz,
@@ -929,7 +935,7 @@ def convert_trees_merged(files, args, run_cards, run_prov):
                 prov = run_prov + [(r['tile'] + ' header', '\n'.join(r['lines']))]
                 tmp = os.path.join(tmpdir_of(args), '.tmp_%s_%d.fits' % (MERGED_NAME, os.getpid()))
                 w = OutWriter(args, MERGED_STEM, dt, 'HALOS', cards, tmp,
-                              reserve=merged_cards([(os.path.basename(p), 0, 0, 0) for p in files]))
+                              reserve=reserve_cards(files))
                 cols0 = r['cols']
             elif r['cols'] != cols0:
                 err = {'error': '%s: columns differ from %s' % (r['tile'], tiles[0][0]), 'task': r['tile']}

@@ -426,14 +426,15 @@ class FitsHeaderSpace(unittest.TestCase):
         arr = np.zeros(5000, dtype=[('id', 'i8'), ('m', 'f4'), ('x', 'f8')])
         arr['id'], arr['m'], arr['x'] = np.arange(5000), rng.random(5000), rng.random(5000)
         names = ['tree_%d_%d_%d.dat' % (i, j, k) for i in range(5) for j in range(5) for k in range(5)]
-        final = C.merged_cards([(n, 1062058416 - i, 14594767, 129212) for i, n in enumerate(names)])
+        # short numbers (one card) and long ones (value + comment need a CONTINUE card)
+        final = C.merged_cards([(n, 8 * i if i < 20 else 1062058416 - i, 14594767, 129212) for i, n in enumerate(names)])
         prov = C.provenance_table([('a', 'b')])
         got = {}
         with tempfile.TemporaryDirectory() as d:
             for res in (False, True):
                 p = os.path.join(d, 't%d.fits' % res)
                 w = C.TableWriter(p, arr.dtype, 'HALOS', [C.card('K%d' % i, i) for i in range(70)],
-                                  C.merged_cards([(n, 0, 0, 0) for n in names]) if res else ())
+                                  C.reserve_cards(names) if res else ())
                 w.append(arr[:3000])
                 w.f.reopen()                                 # get_offsets() is cached: read it afresh
                 before = w.f[1].get_offsets()['data_start']
