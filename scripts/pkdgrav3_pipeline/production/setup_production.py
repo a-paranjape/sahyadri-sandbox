@@ -375,7 +375,7 @@ SITES = dict(
     # swarm (TIFR): install_production.sh swarm; Lustre /user1 for everything (no staging: ~1.1 GB/s per node)
     swarm=dict(root='/user1/{user}/sahyadri_scratch', archive='/storage/shadab/sahyadri_sims',
                codes='/user1/{user}/sahyadri_pipeline/codes', pkd='/user1/{user}/sahyadri_pipeline/pkdgrav3_io',
-               queue='workq', pkd_sidm='/user1/{user}/sahyadri_sidm/pkdgrav3_io'),
+               queue='workq', pkd_sidm='/user1/{user}/sahyadri_pipeline/pkdgrav3_sidm'),   # release v3.5.1-sidm.1
     # pride (TIFR theory): install_production.sh pride; the same Lustre /user1 as swarm (own scratch directory);
     # Rockstar, consistent-trees and the venv are built again there (codes), pkdgrav3 for Haswell
     pride=dict(root='/user1/{user}/sahyadri_scratch_pride', archive='/storage/shadab/sahyadri_sims',
