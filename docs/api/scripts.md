@@ -519,6 +519,14 @@ pride shares swarm's Lustre /user1 (home) and Miniforge; only pkdgrav3 differs: 
 /user1/$USER/sahyadri_pride. The rest (conda MPI, ssh without conda's library path) is swarm's environment.
 ```
 
+## `scripts/pkdgrav3_pipeline/set_sim_build.sh`
+
+Source: [set_sim_build.sh](../../scripts/pkdgrav3_pipeline/set_sim_build.sh)
+
+```text
+set_sim_build.sh <pkdgrav3_io> <run.conf>...: switch runs to the released pkdgrav3 from their next simulation start (backup kept)
+```
+
 ## `scripts/pkdgrav3_pipeline/setup_pawna.sh`
 
 Source: [setup_pawna.sh](../../scripts/pkdgrav3_pipeline/setup_pawna.sh)

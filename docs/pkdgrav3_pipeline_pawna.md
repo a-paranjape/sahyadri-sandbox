@@ -1180,7 +1180,8 @@ a simulation job starts, so a running job keeps its binary and the run changes a
 back. A new version is built beside the old one with `build_pkdgrav3_release.sh` (settings from the old build's CMake cache, source in
 `src_<dir>`; the old build and the install's `pkdgrav3/` checkout, whose staging tools running jobs use, stay as they are). It stops if the
 new binary links another MPI library than the old one (seen on pawna when the MPI module was not loaded). `setup_production.py` writes
-`SIM_BUILD=build_sc2` (GPU `build_gpu_sc2`) for new runs if that build exists in the install.
+`SIM_BUILD=build_sc2` (GPU `build_gpu_sc2`) for new runs if that build exists in the install; `set_sim_build.sh <pkdgrav3_io> <run.conf>...`
+switches existing runs (keeps a backup of each run.conf).
 
 Before 26 Dec the staged path (pawna) ignored `SIM_BUILD`; `job_sim.pbs` now passes the binary to `run_staged.pbs`.
 
