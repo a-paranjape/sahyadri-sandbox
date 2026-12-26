@@ -31,7 +31,8 @@ Twin (SIDM run with a CDM run of the same realisation, run name without the _sid
 initial conditions): once both have this output, halos are matched (mutual nearest centre within 0.5 Rvir,
 |log10 Mvir ratio| < 0.3) and the profile ratios rho_SIDM / rho_CDM and M_SIDM / M_CDM per bin are written.
 
-Inputs: $SAHYADRI_SCRATCH/halos/<stem>/r<real>/out_<snap>.trees and the .pkc snapshot (readers.py layout).
+Inputs: $SAHYADRI_SCRATCH/halos/<stem>/r<real>/out_<snap>.trees and the .pkc snapshot (readers.py layout). Without
+the .trees file (an archived run) the halo tables basic and extended are read, Parquet or else FITS (load_halos).
 Outputs: <halo dir>/dprof/out_<snap>_dprof.npz (per halo and stacked) and, for SIDM runs with a CDM twin,
 out_<snap>_dprof_twin.npz. Existing outputs are skipped (rerun to complete; --overwrite to redo); the twin file
 is redone whenever both profiles exist. Particles are read block by block: memory ~ halos x bins plus one chunk.
@@ -48,6 +49,7 @@ is redone whenever both profiles exist. Particles are read block by block: memor
 - [`fit_profiles`](#fit_profiles) - NFW and cored-NFW fits of one halo; r (bin centres), rho, n per bin; returns (rs\_nfw, rhos\_nfw, chi2\_nfw, rs\_c, rc\_c, rhos\_c, chi2\_c) (nan when not enough bins).
 - [`model_of`](#model_of) - (sigma0, w) of the run from run.conf variables (DM\_MODEL=sidm), else None.
 - [`twin_stem`](#twin_stem) - CDM twin of an SIDM run name (.../default2048\_sidm1 -&gt; .../default2048), else None.
+- [`load_halos`](#load_halos) - Halos of the snapshot of HaloReader `hr` and the kind of file read: (record array with the .trees names, 'trees', 'parquet' or 'fits'); (None, None) without any. The tables hold the rows of the .trees file in the same order, masses, radii and velocities in single precision.
 - [`do_snap`](#do_snap) - 
 - [`do_twin`](#do_twin) - Match the halos of an SIDM run with those of its CDM twin and write the profile ratios.
 - [`main`](#main) - 
@@ -125,6 +127,16 @@ twin_stem(stem)
 ```
 
 CDM twin of an SIDM run name (.../default2048\_sidm1 -&gt; .../default2048), else None.
+
+## load_halos
+
+```python
+load_halos(hr)
+```
+
+Halos of the snapshot of HaloReader `hr` and the kind of file read: (record array with the .trees names,
+'trees', 'parquet' or 'fits'); (None, None) without any. The tables hold the rows of the .trees file in the
+same order, masses, radii and velocities in single precision.
 
 ## do_snap
 

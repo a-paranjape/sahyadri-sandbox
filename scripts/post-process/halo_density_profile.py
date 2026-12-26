@@ -26,7 +26,8 @@ Twin (SIDM run with a CDM run of the same realisation, run name without the _sid
 initial conditions): once both have this output, halos are matched (mutual nearest centre within 0.5 Rvir,
 |log10 Mvir ratio| < 0.3) and the profile ratios rho_SIDM / rho_CDM and M_SIDM / M_CDM per bin are written.
 
-Inputs: $SAHYADRI_SCRATCH/halos/<stem>/r<real>/out_<snap>.trees and the .pkc snapshot (readers.py layout).
+Inputs: $SAHYADRI_SCRATCH/halos/<stem>/r<real>/out_<snap>.trees and the .pkc snapshot (readers.py layout). Without
+the .trees file (an archived run) the halo tables basic and extended are read, Parquet or else FITS (load_halos).
 Outputs: <halo dir>/dprof/out_<snap>_dprof.npz (per halo and stacked) and, for SIDM runs with a CDM twin,
 out_<snap>_dprof_twin.npz. Existing outputs are skipped (rerun to complete; --overwrite to redo); the twin file
 is redone whenever both profiles exist. Particles are read block by block: memory ~ halos x bins plus one chunk.
@@ -195,6 +196,45 @@ def twin_stem(stem):
     return m.group(1) if m else None
 
 
+# names in halo tables (compress_halo_outputs.py) of the .trees columns (readers.py) used here
+BASIC = {'ID': 'id', 'pid': 'pid', 'mvir': 'Mvir', 'rvir': 'Rvir', 'rs': 'rs', 'x': 'x', 'y': 'y', 'z': 'z',
+         'vx': 'vx', 'vy': 'vy', 'vz': 'vz'}
+EXTENDED = {'vmax': 'vmax', 'rs_klypin': 'Rs_Klypin'}
+
+
+def load_halos(hr):
+    """Halos of the snapshot of HaloReader ``hr`` and the kind of file read: (record array with the .trees names,
+    'trees', 'parquet' or 'fits'); (None, None) without any. The tables hold the rows of the .trees file in the
+    same order, masses, radii and velocities in single precision."""
+    base = hr.halo_path + hr.halocat_stem
+    if os.path.isfile(base + '.trees'):
+        return hr.read_this(), 'trees'
+    try:
+        files, kind = [hr.parquet_file(k) for k in ('basic', 'extended')], 'parquet'
+    except FileNotFoundError:
+        d, b = os.path.split(base)
+        for sub in ('compressed', ''):
+            files, kind = [os.path.join(d, sub, '%s_%s.fits.gz' % (b, k)) for k in ('basic', 'extended')], 'fits'
+            if all(os.path.isfile(f) for f in files):
+                break
+        else:
+            return None, None
+    cols = {}
+    for f, names in zip(files, (BASIC, EXTENDED)):
+        if kind == 'parquet':
+            import pyarrow.parquet as pq
+            t = pq.read_table(f, columns=list(names.values()))
+            cols.update({k: t[c].to_numpy() for k, c in names.items()})
+        else:
+            import fitsio
+            t = fitsio.read(f, ext=1, columns=list(names.values()))
+            cols.update({k: t[c] for k, c in names.items()})
+    if len({v.size for v in cols.values()}) != 1:
+        raise RuntimeError('%s: tables basic and extended differ in length' % base)
+    return np.rec.fromarrays([np.asarray(v, np.int64 if k in ('ID', 'pid') else np.float64)
+                              for k, v in cols.items()], names=list(cols)), kind
+
+
 def do_snap(snap, a, L):
     from readers import HaloReader
     t0 = time.time()
@@ -205,8 +245,9 @@ def do_snap(snap, a, L):
     out = os.path.join(odir, 'out_%d_dprof.npz' % snap)
     if os.path.isfile(out) and not a.overwrite:
         return '%d: profiles exist; %s' % (snap, do_twin(snap, a, out))
-    if not os.path.isfile(base + '.trees'):
-        return '%d: skipped (no .trees)' % snap
+    halos, kind = load_halos(hr)
+    if halos is None:
+        return '%d: skipped (no .trees, no halo tables)' % snap
     pkc = hr.pkc
     hdr = pkc.files[0].header
     Lbox, mp, z = float(hr.Lbox), float(hr.mpart), float(hr.redshift)
@@ -216,7 +257,6 @@ def do_snap(snap, a, L):
     import json
     info = json.loads(hdr['info']) if isinstance(hdr.get('info'), str) else hdr.get('info', {})
     eps = float(info.get('box', {}).get('softening_kpch', 0.0)) / 1000.0     # comoving Mpc/h
-    halos = hr.read_this()
     npv = halos['mvir'] / mp
     sel = npv >= a.nmin
     if not a.subhalos:
@@ -343,8 +383,8 @@ def do_snap(snap, a, L):
              stack_mbins=mb, stack_n=st_n, stack_rho_med=st_med, stack_rho_p16=st_lo, stack_rho_p84=st_hi,
              stack_beta_med=st_beta, rho_mean=rho_m)
     os.replace(out + '.tmp.npz', out)
-    msg = '%d: %d halos (>= %d particles), %d particles read in %d passes, %.0f s' % (
-        snap, nh, a.nmin, nread, a.recentre + 1, time.time() - t0)
+    msg = '%d: %d halos from %s (>= %d particles), %d particles read in %d passes, %.0f s' % (
+        snap, nh, kind, a.nmin, nread, a.recentre + 1, time.time() - t0)
     return msg + '; ' + do_twin(snap, a, out)
 
 
