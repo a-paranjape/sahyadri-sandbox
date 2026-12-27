@@ -3,7 +3,7 @@
 halo_density_profile.py: individual dark-matter profiles of halos (stage dprof; CDM and SIDM runs).
 
 For every selected halo of a snapshot (host halos with at least --nmin particles in Mvir; --subhalos adds the
-subhalos), from all particles of the .pkc snapshot:
+subhalos; Mvir is Rockstar's bound virial mass, the one Rvir belongs to), from all particles of the .pkc snapshot:
   centre   Rockstar's centre refined by --recentre shrinking-sphere steps (centre of mass of the particles within
            0.3, then 0.15, ... x Rvir of the current centre, never below 3 softening lengths); offset from Rockstar's
   profile  in nb bins of r / Rvir (first bin: the sphere inside --rmin x Rvir, then log bins from --rmin to --rmax):
@@ -215,20 +215,23 @@ def twin_stem(stem):
     return m.group(1) if m else None
 
 
-# names in halo tables (compress_halo_outputs.py) of the .trees columns (readers.py) used here; readers.py calls
-# column 38 of the .trees file, Mvir_all (with unbound particles), mvir, and column 10, Mvir (bound), mbnd_vir
-BASIC = {'ID': 'id', 'pid': 'pid', 'mvir': 'Mvir_all', 'rvir': 'Rvir', 'rs': 'rs', 'x': 'x', 'y': 'y', 'z': 'z',
-         'vx': 'vx', 'vy': 'vy', 'vz': 'vz'}
-EXTENDED = {'vmax': 'vmax', 'rs_klypin': 'Rs_Klypin'}
+# Columns used here: name, name in the halo tables (compress_halo_outputs.py: Rockstar's names), name in readers.py
+# (.trees). Mind the masses: readers.py calls Mvir (bound; Rvir is computed from it) mbnd_vir, and Mvir_all (with
+# unbound particles) mvir. Here mvir is Mvir, the mass of all cuts, bins and matches; mvir_all and m200b are saved.
+BASIC = [('ID', 'id', 'ID'), ('pid', 'pid', 'pid'), ('mvir', 'Mvir', 'mbnd_vir'), ('mvir_all', 'Mvir_all', 'mvir'),
+         ('m200b', 'M200b', 'm200b'), ('rvir', 'Rvir', 'rvir'), ('rs', 'rs', 'rs'), ('x', 'x', 'x'), ('y', 'y', 'y'),
+         ('z', 'z', 'z'), ('vx', 'vx', 'vx'), ('vy', 'vy', 'vy'), ('vz', 'vz', 'vz')]
+EXTENDED = [('vmax', 'vmax', 'vmax'), ('rs_klypin', 'Rs_Klypin', 'rs_klypin')]
 
 
 def load_halos(hr):
-    """Halos of the snapshot of HaloReader ``hr`` and the kind of file read: (record array with the .trees names,
-    'trees', 'parquet' or 'fits'); (None, None) without any. The tables hold the rows of the .trees file in the
-    same order, masses, radii and velocities in single precision."""
+    """Halos of the snapshot of HaloReader ``hr`` and the kind of file read: (record array, columns of BASIC
+    and EXTENDED, 'trees', 'parquet' or 'fits'); (None, None) without any. The tables hold the rows of the .trees
+    file in the same order, masses, radii and velocities in single precision."""
     base = hr.halo_path + hr.halocat_stem
     if os.path.isfile(base + '.trees'):
-        return hr.read_this(), 'trees'
+        t = hr.read_this()
+        return _record({k: t[c] for k, _, c in BASIC + EXTENDED}), 'trees'
     try:
         files, kind = [hr.parquet_file(k) for k in ('basic', 'extended')], 'parquet'
     except FileNotFoundError:
@@ -243,16 +246,21 @@ def load_halos(hr):
     for f, names in zip(files, (BASIC, EXTENDED)):
         if kind == 'parquet':
             import pyarrow.parquet as pq
-            t = pq.read_table(f, columns=list(names.values()))
-            cols.update({k: t[c].to_numpy() for k, c in names.items()})
+            t = pq.read_table(f, columns=[c for _, c, _ in names])
+            cols.update({k: t[c].to_numpy() for k, c, _ in names})
         else:
             import fitsio
-            t = fitsio.read(f, ext=1, columns=list(names.values()))
-            cols.update({k: t[c] for k, c in names.items()})
+            t = fitsio.read(f, ext=1, columns=[c for _, c, _ in names])
+            cols.update({k: t[c] for k, c, _ in names})
     if len({v.size for v in cols.values()}) != 1:
         raise RuntimeError('%s: tables basic and extended differ in length' % base)
+    return _record(cols), kind
+
+
+def _record(cols):
+    """Record array of the columns ``cols`` (dict): ID and pid int64, the others float64."""
     return np.rec.fromarrays([np.asarray(v, np.int64 if k in ('ID', 'pid') else np.float64)
-                              for k, v in cols.items()], names=list(cols)), kind
+                              for k, v in cols.items()], names=list(cols))
 
 
 def do_snap(snap, a, L):
@@ -394,6 +402,7 @@ def do_snap(snap, a, L):
     np.savez(out + '.tmp.npz', snap=snap, z=z, a=asc, Lbox=Lbox, mpart=mp, softening=eps, t_age_gyr=t_age,
              model=np.array(model if model is not None else (np.nan, np.nan)), nmin=a.nmin, nhalo=nh,
              edges_rvir=e, shape_radii_rvir=s, id=H['ID'], pid=H['pid'], mvir=H['mvir'], rvir=rv, vmax=H['vmax'],
+             mvir_all=H['mvir_all'], m200b=H['m200b'],
              rs_rockstar=H['rs'] / 1000.0, rs_klypin=H['rs_klypin'] / 1000.0,
              centre=np.stack([cx, cy, cz], 1), centre_offset=offset, n=f32(N), rho=f32(rho), mcum=f32(Mcum),
              vc=f32(Vc), sigma_r=f32(sig_r), sigma_t=f32(sig_t), beta=f32(beta), vr_mean=f32(vr_m),

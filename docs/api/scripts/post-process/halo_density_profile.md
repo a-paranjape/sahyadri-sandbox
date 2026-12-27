@@ -8,7 +8,7 @@ Source: [halo_density_profile.py](../../../../scripts/post-process/halo_density_
 halo_density_profile.py: individual dark-matter profiles of halos (stage dprof; CDM and SIDM runs).
 
 For every selected halo of a snapshot (host halos with at least --nmin particles in Mvir; --subhalos adds the
-subhalos), from all particles of the .pkc snapshot:
+subhalos; Mvir is Rockstar's bound virial mass, the one Rvir belongs to), from all particles of the .pkc snapshot:
   centre   Rockstar's centre refined by --recentre shrinking-sphere steps (centre of mass of the particles within
            0.3, then 0.15, ... x Rvir of the current centre, never below 3 softening lengths); offset from Rockstar's
   profile  in nb bins of r / Rvir (first bin: the sphere inside --rmin x Rvir, then log bins from --rmin to --rmax):
@@ -50,7 +50,8 @@ is redone whenever both profiles exist. Particles are read block by block: memor
 - [`fit_profiles`](#fit_profiles) - NFW and cored-NFW fits of one halo; r (bin centres), rho, n per bin; returns (rs\_nfw, rhos\_nfw, chi2\_nfw, rs\_c, rc\_c, rhos\_c, chi2\_c) (nan when not enough bins).
 - [`model_of`](#model_of) - (sigma0, w) of the run from run.conf variables (DM\_MODEL=sidm), else None.
 - [`twin_stem`](#twin_stem) - CDM twin of an SIDM run name (.../default2048\_sidm1 -&gt; .../default2048), else None.
-- [`load_halos`](#load_halos) - Halos of the snapshot of HaloReader `hr` and the kind of file read: (record array with the .trees names, 'trees', 'parquet' or 'fits'); (None, None) without any. The tables hold the rows of the .trees file in the same order, masses, radii and velocities in single precision.
+- [`load_halos`](#load_halos) - Halos of the snapshot of HaloReader `hr` and the kind of file read: (record array, columns of BASIC and EXTENDED, 'trees', 'parquet' or 'fits'); (None, None) without any. The tables hold the rows of the .trees file in the same order, masses, radii and velocities in single precision.
+- [`_record`](#_record) - Record array of the columns `cols` (dict): ID and pid int64, the others float64.
 - [`do_snap`](#do_snap) - 
 - [`do_twin`](#do_twin) - Match the halos of an SIDM run with those of its CDM twin and write the profile ratios.
 - [`main`](#main) - 
@@ -145,9 +146,17 @@ CDM twin of an SIDM run name (.../default2048\_sidm1 -&gt; .../default2048), els
 load_halos(hr)
 ```
 
-Halos of the snapshot of HaloReader `hr` and the kind of file read: (record array with the .trees names,
-'trees', 'parquet' or 'fits'); (None, None) without any. The tables hold the rows of the .trees file in the
-same order, masses, radii and velocities in single precision.
+Halos of the snapshot of HaloReader `hr` and the kind of file read: (record array, columns of BASIC
+and EXTENDED, 'trees', 'parquet' or 'fits'); (None, None) without any. The tables hold the rows of the .trees
+file in the same order, masses, radii and velocities in single precision.
+
+## _record
+
+```python
+_record(cols)
+```
+
+Record array of the columns `cols` (dict): ID and pid int64, the others float64.
 
 ## do_snap
 
