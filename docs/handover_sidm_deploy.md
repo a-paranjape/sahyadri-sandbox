@@ -86,7 +86,8 @@ Procedure:
 
 **Changed on 26 Dec 2026: the realisation is r3, not r81** (the user's decision). The CDM r3 is finished, verified and
 archived (1 Dec) with full snapshots at all 13 `KEEP_FULL_Z`; r81 was at step 749 of 2126. The run itself still needs
-the user's separate approval.
+the user's separate approval. New SIDM runs use pkdgrav3 `v3.5.1-sidm.2` since sandbox v1.1.1 (27 Dec; the compiled code
+of sidm.1).
 
 **The plan line**, for `~/.sahyadri_mgr/planned_runs.txt` on pawna. With `hold`, the manager sets the run up at once and registers it paused, so it can be checked before you start it from the page:
 ```
@@ -97,7 +98,7 @@ swarm      workq    default    2048  200  3      4         sidm=1 post_site=prid
   - It has the same seed (63048, `config/sims/seeds.txt`), hence the same initial conditions and particle IDs.
   - Priority 4 puts it ahead of the CDM r83–r90 (priority 5).
 - **Check before starting it**, in the run.conf the manager wrote on swarm:
-  - `PKD_IO_ROOT=/user1/shadab/sahyadri_pipeline/pkdgrav3_sidm`, and `#SIM_BUILD=build_sc2` commented out;
+  - `PKD_IO_ROOT=/user1/shadab/sahyadri_pipeline/pkdgrav3_sidm2`, and `#SIM_BUILD=build_sc2` commented out;
   - `SIM_NCPU=60; SIM_MEM=480gb; SIM_WALL=72:00:00` and `SIM_NODES=3; SIM_MPIPROCS=2; SIM_PLACE=scatter:excl`;
   - `DM_MODEL=sidm; SIDM_SIGMA=1; SIDM_W=0; SIDM_SEED=63048` and `DPROF=1`;
   - `HALO_FORMAT=parquet`, the default for new runs. The archive of CDM r3 has FITS and Parquet tables;
@@ -128,7 +129,7 @@ swarm      workq    default    2048  200  3      4         sidm=1 post_site=prid
   - If the fix gained nothing at that size, SIDM would need about 56,600 core-hours: roughly 314 h on 180 cores, 5 jobs of 72 h.
   - Not measured: the fix's gain at 2048^3, and what 6 ranks lose against 4.
 - **What to look at in the first job:**
-  - The job's line `pkdgrav3 binary /user1/shadab/sahyadri_pipeline/pkdgrav3_sidm/build/pkdgrav3`, and the log's first line `pkdgrav3 3.5.1 (git v3.5.1-sidm.1) ...`.
+  - The job's line `pkdgrav3 binary /user1/shadab/sahyadri_pipeline/pkdgrav3_sidm2/build/pkdgrav3`, and the log's first line `pkdgrav3 3.5.1 (git v3.5.1-sidm.2) ...`.
   - The line `SIDM: rates of 8589934592 particles (start of run), min dtSIDM ...`.
   - Then one line per sub-step: `SIDM: active ... events ... (total ...) rounds ... max P ... passes ...`.
   - **max P.** A sub-step whose largest pair probability would exceed 0.1 is scattered in several passes of dt/n (`passes` > 1), so `max P`, taken over the passes, stays below 0.1. The line `WARNING: SIDM: max P_ij = ... > 0.100` means a pass still exceeded the bound. It should not appear: at 256^3 L200, max P was 0.048, with no sub-step split.
@@ -150,7 +151,7 @@ swarm      workq    default    2048  200  3      4         sidm=1 post_site=prid
 - **Matched SIDM/CDM profile ratios** (guide 20, row "Stage dprof"):
   - The SIDM run's own dprof runs in its chain (`DPROF=1`), but the ratios need the CDM twin's profiles first.
   - CDM r3 is archived on pawna without its `.trees` files. `halo_density_profile.py` then reads the halo tables
-    (Parquet, else FITS) of the archive (branch `dprof-archive`).
+    (Parquet, else FITS) of the archive (sandbox v1.1.1).
   - The archive is read-only, so the profiles are written elsewhere (`$SAHYADRI_SCRATCH` = a directory with links to the archive).
   - Put its `out_<snap>_dprof.npz` files into `/user1/shadab/sahyadri_scratch/halos/Sahyadri_L200N2048/default2048/r3/dprof/`
     on pride (`/user1` is shared with swarm): the SIDM run's dprof looks for its twin there.
