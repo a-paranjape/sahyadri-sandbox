@@ -44,7 +44,8 @@ is redone whenever both profiles exist. Particles are read block by block: memor
 - [`e_of_a`](#e_of_a) - H(a)/H0 for Omega\_m, Omega\_k, a (w0, wa) dark energy (no radiation).
 - [`age_gyr`](#age_gyr) - Cosmic time at scale factor a [Gyr]: int\_0^a da / (a H).
 - [`mean_sigma_v`](#mean_sigma_v) - &lt;sigma(v) v&gt; / &lt;v&gt; over the relative speeds of a Maxwellian of 1D dispersion sig1d (km/s): the effective cross-section [cm^2/g] (as sidm.h sidmMeanSigmaV); w &lt;= 0: constant s0.
-- [`stream`](#stream) - Yield chunks (x, y, z[, vx, vy, vz]) of float32 positions in [0, L) Mpc/h and velocities km/s.
+- [`stream`](#stream) - Yield chunks (x, y, z[, vx, vy, vz]) of float32 positions in [0, L) Mpc/h and velocities km/s. The blocks are read with pread, one call per block and `threads` at a time: the page faults of the reader's memory map gave about 3 MB/s from Lustre over a shared link (pride, 27 Dec 2026).
+- [`read_block`](#read_block) - `size` bytes of the open file `fd` from `offset` (pread may return fewer: repeated until complete).
 - [`_cat`](#_cat) - 
 - [`fit_profiles`](#fit_profiles) - NFW and cored-NFW fits of one halo; r (bin centres), rho, n per bin; returns (rs\_nfw, rhos\_nfw, chi2\_nfw, rs\_c, rc\_c, rhos\_c, chi2\_c) (nan when not enough bins).
 - [`model_of`](#model_of) - (sigma0, w) of the run from run.conf variables (DM\_MODEL=sidm), else None.
@@ -93,7 +94,17 @@ cross-section [cm^2/g] (as sidm.h sidmMeanSigmaV); w &lt;= 0: constant s0.
 stream(pkc, threads, chunk, with_vel)
 ```
 
-Yield chunks (x, y, z[, vx, vy, vz]) of float32 positions in [0, L) Mpc/h and velocities km/s.
+Yield chunks (x, y, z[, vx, vy, vz]) of float32 positions in [0, L) Mpc/h and velocities km/s. The blocks are
+read with pread, one call per block and `threads` at a time: the page faults of the reader's memory map gave
+about 3 MB/s from Lustre over a shared link (pride, 27 Dec 2026).
+
+## read_block
+
+```python
+read_block(fd, offset, size)
+```
+
+`size` bytes of the open file `fd` from `offset` (pread may return fewer: repeated until complete).
 
 ## _cat
 

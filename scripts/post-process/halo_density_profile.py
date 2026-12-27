@@ -112,29 +112,48 @@ def mean_sigma_v(sig1d, s0, w):
 
 # ---------------------------------------------------------------- particles
 def stream(pkc, threads, chunk, with_vel):
-    """Yield chunks (x, y, z[, vx, vy, vz]) of float32 positions in [0, L) Mpc/h and velocities km/s."""
+    """Yield chunks (x, y, z[, vx, vy, vz]) of float32 positions in [0, L) Mpc/h and velocities km/s. The blocks are
+    read with pread, one call per block and ``threads`` at a time: the page faults of the reader's memory map gave
+    about 3 MB/s from Lustre over a shared link (pride, 27 Dec 2026)."""
     from concurrent.futures import ThreadPoolExecutor
+    from pkcreader import decode_block_full
     jobs = [(f, i) for f in pkc.files for i in range(len(f.counts))]
 
     def decode(job):
         f, i = job
         h = f.header
-        X, V, _ = f.block(i)
+        X, V = decode_block_full(h, memoryview(read_block(fds[id(f)], int(f.offsets[i]), int(f.sizes[i]))))[:2]
         x = ((X + 0.5) / h['q'] * h['box_size']).astype(np.float32)
         v = (V * h['vel_step']).astype(np.float32) if with_vel else None
         return x, v
 
     buf, nb = [], 0
-    with ThreadPoolExecutor(max(1, threads)) as ex:
-        for k in range(0, len(jobs), 4 * max(1, threads)):
-            for x, v in ex.map(decode, jobs[k:k + 4 * max(1, threads)]):
-                buf.append((x, v))
-                nb += x.shape[0]
-                if nb >= chunk:
-                    yield _cat(buf, with_vel)
-                    buf, nb = [], 0
-    if buf:
-        yield _cat(buf, with_vel)
+    fds = {id(f): os.open(f.path, os.O_RDONLY) for f in pkc.files}
+    try:
+        with ThreadPoolExecutor(max(1, threads)) as ex:
+            for k in range(0, len(jobs), 4 * max(1, threads)):
+                for x, v in ex.map(decode, jobs[k:k + 4 * max(1, threads)]):
+                    buf.append((x, v))
+                    nb += x.shape[0]
+                    if nb >= chunk:
+                        yield _cat(buf, with_vel)
+                        buf, nb = [], 0
+        if buf:
+            yield _cat(buf, with_vel)
+    finally:
+        for fd in fds.values():
+            os.close(fd)
+
+
+def read_block(fd, offset, size):
+    """``size`` bytes of the open file ``fd`` from ``offset`` (pread may return fewer: repeated until complete)."""
+    out = b''
+    while len(out) < size:
+        d = os.pread(fd, size - len(out), offset + len(out))
+        if not d:
+            raise EOFError('file ends at byte %d, block needs %d' % (offset + len(out), offset + size))
+        out = out + d if out else d
+    return out
 
 
 def _cat(buf, with_vel):
