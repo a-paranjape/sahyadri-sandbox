@@ -469,7 +469,8 @@ def resources_pride(N):
     """pride: 16 nodes x 20 Haswell cores (2 x Xeon E5-2660 v3, AVX2), 189-252 GB, 1 Gb/s Ethernet (no InfiniBand),
     72 h; Lustre /user1 shared with swarm; ~390 GB node-local disk (/, /tmp, /var/tmp). Simulation on one node up to
     1024^3 (~200 GB); 2048^3 would need 5 nodes over 1 Gb/s Ethernet (untested, not recommended). vahc grid 1024
-    (~97 GB per snapshot process) 2 snapshots at a time; Rockstar over shared nodes of at most PRIDE_NODE_MEM."""
+    (~97 GB per snapshot process) 2 snapshots at a time; Rockstar over shared nodes of at most PRIDE_NODE_MEM.
+    FITS of a 2048^3 run: 45.4 h (r6) and 47.0 h (r7) with its check, 17 h of it the tree check (Dec 2026)."""
     rsm = rockstar_mem(N)
     w = PRIDE_WALL
     if N <= 256:
@@ -482,7 +483,7 @@ def resources_pride(N):
                  PP=(20, '220gb', '48:00:00'), FITS=(16, '64gb', '12:00:00'), RS_BLOCKS=16, RS_WRITERS=20, PP_NPROC=6)
     else:
         sim = (20, '230gb', w, 1) if N <= 1024 else (20, '230gb', w, 5)
-        r = dict(SIM=sim, RS=(20, rsm, w), CT=(20, '128gb', w), PP=(20, '245gb', w), FITS=(16, '160gb', '24:00:00'),
+        r = dict(SIM=sim, RS=(20, rsm, w), CT=(20, '128gb', w), PP=(20, '245gb', w), FITS=(16, '160gb', w),
                  RS_BLOCKS=32, RS_WRITERS=20, PP_NPROC=2)
     r['RS'] = r['RS'] + (1,)
     need = RS_MARGIN * int(rsm[:-2])
