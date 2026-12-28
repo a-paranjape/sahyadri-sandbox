@@ -324,7 +324,7 @@ FITS_DELETE_ASCII=1 deletes each ASCII file after its FITS file was written and 
 HALO_FORMAT (run.conf): fits (default, as before) | both | parquet. parquet/both write the Parquet files in the same pass
 ($HALO_DIR/parquet/out_<snap>_<table>.parquet, parquet/trees/; halo_parquet.py), so no separate stage parquet is needed;
 parquet writes no FITS at all. The check afterwards runs on the formats written.
-Restart: rerun; existing output files are skipped.
+Restart: rerun; existing output files are skipped, and so are the checks that passed in an earlier try's log.
 ```
 
 ## `scripts/pkdgrav3_pipeline/job_parquet.pbs`

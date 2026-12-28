@@ -18,7 +18,12 @@ halo_parquet.py) the same way against the ASCII (pyarrow instead of fitsio; the 
 checksums, verified while reading); --format both checks both sets.
 
 usage: check_compressed_halos.py <run dir with out_*.trees> [--snaps 0,5,99] [--outdir DIR] [--pqdir DIR] [--format fits|parquet|both]
-                                 [--trees] [--nproc N]
+                                 [--trees] [--nproc N] [--resume LOG ...]
+
+--resume takes the logs of earlier runs of this check (a job stopped at its wall time, or a separate run for some
+snapshots or the trees): a snapshot, or the tree check, that is complete there without a FAIL and whose files have not
+changed since that log's last line is not checked again; its lines are copied. The tree check is one process (17 h for a
+2048^3 run on pride) and its lines are printed last, so a stopped run has to do it again unless a separate run did it.
 ```
 
 ## Contents
@@ -36,6 +41,10 @@ usage: check_compressed_halos.py <run dir with out_*.trees> [--snaps 0,5,99] [--
 - [`ascii_tree_chunks`](#ascii_tree_chunks) - Rows of a tree\_X\_Y\_Z.dat parsed with numpy (independent of the converter's pandas), chunk lines at a time.
 - [`load_aux`](#load_aux) - locations / forests of the format being checked as {name: array}.
 - [`check_trees`](#check_trees) - Every tree file against the ASCII, both read a chunk at a time (memory bounded: the tree files of a 2048^3 run hold ~1e9 rows); the FITS file through C.StreamTable (its DATASUMs checked too). Then locations (FitsRow, FitsRows select exactly each tree: a run of equal Tree\_root\_ID starting there, of that length) and forests.
+- [`newest`](#newest) - Newest modification time of `paths`; infinity if one is missing or the list is empty.
+- [`snap_files`](#snap_files) - The files that the check of `snap` reads: the `.trees`, basic and extended table (always listed, so that a missing one counts as changed), and the `.vahc`/`.vpot`/`.tens` and their tables that exist.
+- [`tree_files`](#tree_files) - The files that the tree check reads.
+- [`earlier`](#earlier) - `{index of the task: its lines}` for the `tasks` that one of the earlier `logs` shows as passed (`--resume`). All lines of a task must come from one log; a FAIL there, a missing last line or a file newer than the log means that the task is checked again.
 - [`_task`](#_task) - One snapshot (or 'trees') in a worker: its PASS/FAIL lines and failure count.
 - [`main`](#main) - Command line (see `--help`): check the compressed halo tables and trees of a run directory; exits non-zero on any failure.
 
@@ -189,6 +198,41 @@ check_trees(T, out, chunk=1000000)
 Every tree file against the ASCII, both read a chunk at a time (memory bounded: the tree files of a 2048^3 run
 hold ~1e9 rows); the FITS file through C.StreamTable (its DATASUMs checked too). Then locations (FitsRow,
 FitsRows select exactly each tree: a run of equal Tree\_root\_ID starting there, of that length) and forests.
+
+## newest
+
+```python
+newest(paths)
+```
+
+Newest modification time of `paths`; infinity if one is missing or the list is empty.
+
+## snap_files
+
+```python
+snap_files(rundir, out, snap)
+```
+
+The files that the check of `snap` reads: the `.trees`, basic and extended table (always listed, so that a missing
+one counts as changed), and the `.vahc`/`.vpot`/`.tens` and their tables that exist.
+
+## tree_files
+
+```python
+tree_files(rundir, out)
+```
+
+The files that the tree check reads.
+
+## earlier
+
+```python
+earlier(logs, tasks)
+```
+
+`{index of the task: its lines}` for the `tasks` that one of the earlier `logs` shows as passed (`--resume`).
+All lines of a task must come from one log; a FAIL there, a missing last line or a file newer than the log means
+that the task is checked again.
 
 ## _task
 

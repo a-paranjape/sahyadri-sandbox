@@ -13,11 +13,17 @@ halo_parquet.py) the same way against the ASCII (pyarrow instead of fitsio; the 
 checksums, verified while reading); --format both checks both sets.
 
 usage: check_compressed_halos.py <run dir with out_*.trees> [--snaps 0,5,99] [--outdir DIR] [--pqdir DIR] [--format fits|parquet|both]
-                                 [--trees] [--nproc N]
+                                 [--trees] [--nproc N] [--resume LOG ...]
+
+--resume takes the logs of earlier runs of this check (a job stopped at its wall time, or a separate run for some
+snapshots or the trees): a snapshot, or the tree check, that is complete there without a FAIL and whose files have not
+changed since that log's last line is not checked again; its lines are copied. The tree check is one process (17 h for a
+2048^3 run on pride) and its lines are printed last, so a stopped run has to do it again unless a separate run did it.
 """
 import argparse
 import itertools
 import os
+import re
 import sys
 
 import fitsio
@@ -322,6 +328,65 @@ def check_trees(T, out, chunk=1000000):
     ok(np.array_equal(Fo['TreeRootID'], FA[:, 0]) and np.array_equal(Fo['ForestID'], FA[:, 1]), 'forests equal the ASCII')
 
 
+LAST_SNAP = {'fits': 'readers.py access', 'parquet': 'readers access'}   # last check of a snapshot, by format
+
+
+def newest(paths):
+    """Newest modification time of ``paths``; infinity if one is missing or the list is empty."""
+    try:
+        return max(os.path.getmtime(p) for p in paths)
+    except (OSError, ValueError):
+        return float('inf')
+
+
+def snap_files(rundir, out, snap):
+    """The files that the check of ``snap`` reads: the ``.trees``, basic and extended table (always listed, so that a missing
+    one counts as changed), and the ``.vahc``/``.vpot``/``.tens`` and their tables that exist."""
+    P = [os.path.join(rundir, 'out_%s.trees' % snap)] + [table_file(out, snap, t) for t in ('basic', 'extended')]
+    return P + [p for p in [os.path.join(rundir, 'out_%s.%s' % (snap, x)) for x in ('vahc', 'vpot', 'tens')] +
+                [table_file(out, snap, t) for t in ('vahc', 'tens')] if os.path.exists(p)]
+
+
+def tree_files(rundir, out):
+    """The files that the tree check reads."""
+    T, o = os.path.join(rundir, 'trees'), os.path.join(out, 'trees')
+    return [os.path.join(d, f) for d in (T, o) if os.path.isdir(d) for f in os.listdir(d)
+            if re.match(r'(tree_\d+_\d+_\d+|locations|forests)\.(dat|list|fits\.gz|parquet)$', f)]
+
+
+def earlier(logs, tasks):
+    """``{index of the task: its lines}`` for the ``tasks`` that one of the earlier ``logs`` shows as passed (``--resume``).
+    All lines of a task must come from one log; a FAIL there, a missing last line or a file newer than the log means
+    that the task is checked again."""
+    global FMT
+    done = {}
+    for log in logs:
+        try:
+            t_log = os.path.getmtime(log)
+            with open(log, errors='replace') as f:
+                L = [x for x in f if x.startswith(('PASS ', 'FAIL '))]
+        except OSError as e:
+            print('resume: %s not used: %s' % (log, e))
+            continue
+        for i, (kind, rundir, out, snap, fmt, both) in enumerate(tasks):
+            if i in done:
+                continue
+            FMT = fmt
+            pre = '[%s] ' % fmt if both else ''
+            if kind == 'snap':
+                mine = [x for x in L if x[5:].startswith('%sout_%s: ' % (pre, snap))]
+                full = bool(mine) and LAST_SNAP[fmt] in mine[-1]
+                files = snap_files(rundir, out, snap)
+            else:       # the tree lines carry no format: not reused in a --format both run
+                mine = [] if both else [x for x in L if re.match(r'(trees: |tree_\d|locations: |forests )', x[5:])]
+                full = bool(mine) and mine[0][5:].startswith('trees: ') and mine[-1][5:].startswith('forests equal')
+                full = full and any(('tree_' in x and ('.parquet: no rows' if fmt == 'parquet' else '.fits.gz: no rows') in x) for x in mine)
+                files = tree_files(rundir, out)
+            if full and all(x.startswith('PASS ') for x in mine) and newest(files) < t_log:
+                done[i] = ''.join(mine)
+    return done
+
+
 def _task(task):
     """One snapshot (or 'trees') in a worker: its PASS/FAIL lines and failure count."""
     global bad
@@ -357,6 +422,8 @@ def main():
     ap.add_argument('--nproc', type=int, default=1,
                     help='snapshots checked in parallel (the tree check runs as one more task); memory per process '
                          'is about one snapshot: its .trees parsed as float64 (2048^3: ~15-30 GB)')
+    ap.add_argument('--resume', nargs='*', default=[], metavar='LOG', help='logs of earlier runs of this check: what passed '
+                    'there on unchanged files is copied, not checked again')
     a = ap.parse_args()
     outs = {'fits': a.outdir or os.path.join(a.rundir, 'compressed'), 'parquet': a.pqdir or os.path.join(a.rundir, 'parquet')}
     fmts = ['fits', 'parquet'] if a.format == 'both' else [a.format]
@@ -365,6 +432,14 @@ def main():
         o = outs[fm]
         tasks += ([('trees', a.rundir, o, None, fm, a.format == 'both')] if a.trees else []) + \
                  [('snap', a.rundir, o, s, fm, a.format == 'both') for s in C.select_snaps(a.rundir, a.snaps)]
+    done = earlier(a.resume, tasks)
+    every, tasks = tasks, [t for i, t in enumerate(tasks) if i not in done]
+    if a.resume:
+        print('resume: %d of %d checks passed in earlier logs (%s), %d to do' % (
+            len(done), len(every), ', '.join(os.path.basename(p) for p in a.resume), len(tasks)))
+        for i in sorted(done, key=lambda i: every[i][0] == 'trees'):
+            sys.stdout.write(done[i])
+        sys.stdout.flush()
     if a.nproc <= 1 or len(tasks) <= 1:
         res = map(_task, tasks)
     else:

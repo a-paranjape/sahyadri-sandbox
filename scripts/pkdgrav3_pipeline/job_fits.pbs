@@ -6,7 +6,7 @@
 # HALO_FORMAT (run.conf): fits (default, as before) | both | parquet. parquet/both write the Parquet files in the same pass
 # ($HALO_DIR/parquet/out_<snap>_<table>.parquet, parquet/trees/; halo_parquet.py), so no separate stage parquet is needed;
 # parquet writes no FITS at all. The check afterwards runs on the formats written.
-# Restart: rerun; existing output files are skipped.
+# Restart: rerun; existing output files are skipped, and so are the checks that passed in an earlier try's log.
 set -u
 source "${PIPE_ENV:?pass -v CONF=...,PIPE_ENV=<repo>/scripts/pkdgrav3_pipeline/pipeline_env.sh}"
 cd "$HALO_DIR" || exit 1
@@ -45,8 +45,11 @@ rc=$?
 tail -2 "$LOGS/fits.${PBS_JOBID%%.*}.log"
 if [ -z "$DEL" ]; then  # independent check against the ASCII (impossible once deleted)
   CT=; [ -d trees ] && CT=--trees
+  # logs of earlier tries: what passed there on files that did not change since is not checked again
+  OLD=(); for f in "$LOGS"/fits_check.*.log; do [ -s "$f" ] && OLD+=("$f"); done
+  [ ${#OLD[@]} -gt 0 ] && OLD=(--resume "${OLD[@]}")
   # FITS_CHECK_NPROC snapshots checked at once (2048^3: ~15-30 GB each), the tree check as one more process
-  "$PY" "$PP/check_compressed_halos.py" "$HALO_DIR" $CT --format "$HALO_FORMAT" --nproc "${FITS_CHECK_NPROC:-4}" > "$LOGS/fits_check.${PBS_JOBID%%.*}.log" 2>&1
+  "$PY" "$PP/check_compressed_halos.py" "$HALO_DIR" $CT --format "$HALO_FORMAT" --nproc "${FITS_CHECK_NPROC:-4}" ${OLD[@]+"${OLD[@]}"} > "$LOGS/fits_check.${PBS_JOBID%%.*}.log" 2>&1
   rc2=$?; grep -c PASS "$LOGS/fits_check.${PBS_JOBID%%.*}.log" | sed 's/^/checks passed: /'; grep FAIL "$LOGS/fits_check.${PBS_JOBID%%.*}.log"
   [ $rc2 -eq 0 ] || rc=1
 fi
