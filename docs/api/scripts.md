@@ -554,6 +554,17 @@ usage: node_check.sh [--paths "DIR ..."] [--mem GB] [--tmp GB] [--tmp-warn GB] [
 Output: a summary on stderr and, last on stdout, `NODECHECK {json}`. Exit 0 (ok or warn) or 3 (bad).
 ```
 
+## `scripts/pkdgrav3_pipeline/pawna/env_pawna_mpi.sh`
+
+Source: [env_pawna_mpi.sh](../../scripts/pkdgrav3_pipeline/pawna/env_pawna_mpi.sh)
+
+```text
+pkdgrav3 run-time environment for simulations on several pawna nodes (SIM_ENV in run.conf; one-node runs use
+pkdgrav3's bench/phase0/env_pawna.sh directly). Sourced by job_sim.pbs with PKD_IO_ROOT set.
+pawna: 4 nodes x 192 cores, 755 GB, one 10 Gb/s Ethernet port each (eth0; no RDMA). Open MPI 5.0.1 of the module
+has no UCX: traffic between nodes goes through its TCP transport (pml ob1, btl tcp).
+```
+
 ## `scripts/pkdgrav3_pipeline/pipeline_env.sh`
 
 Source: [pipeline_env.sh](../../scripts/pkdgrav3_pipeline/pipeline_env.sh)
