@@ -241,6 +241,8 @@ made by install_production.sh: the deploy of the sidm branch. setup_production.p
 SITES[site]['pkd_sidm'] names (run.conf PKD_IO_ROOT).
   bash install_sidm.sh swarm [DIR]    DIR default /user1/$USER/sahyadri_sidm/pkdgrav3_io (work area); production
                                       /user1/$USER/sahyadri_pipeline/pkdgrav3_sidm2, next to pkdgrav3_io
+  bash install_sidm.sh pawna [DIR]    DIR default /user/$USER/sahyadri_prod/pkdgrav3_sidm2; built with
+                                      bench/phase0/compile_pawna.sh, DIR/venv linked to the production venv
   PKD_COMMIT=<tag or sha>  that release tag (e.g. v3.5.1-sidm.2) or commit of the branch, checked out detached
                      (default: the branch head, fast-forwarded)
   FORCE=1            rebuild DIR although runs in the site's production scratch (SCR) name it: their restarts would

@@ -369,7 +369,8 @@ PEG_HOME = '{home}/sahyadri_pipeline'     # the account's home on pegasus (calam
 # on pawna (REMOTE_ARCHIVE=1): the manager on pawna pulls its kept files from the site's data node.
 SITES = dict(
     pawna=dict(root='/user/{user}/sahyadri_scratch', archive='/storage/{user}/sahyadri_sims',
-               codes='/user/{user}/sahyadri_prod/codes', pkd='/user/{user}/sahyadri_prod/pkdgrav3_io', queue='workq'),
+               codes='/user/{user}/sahyadri_prod/codes', pkd='/user/{user}/sahyadri_prod/pkdgrav3_io', queue='workq',
+               pkd_sidm='/user/{user}/sahyadri_prod/pkdgrav3_sidm2'),  # release v3.5.1-sidm.2
     pegasus=dict(root='/data/project/hpc2502016/{short}/sahyadri_scratch', archive='/storage/shadab/sahyadri_sims',
                  codes=PEG_HOME + '/codes', pkd=PEG_HOME + '/pkdgrav3_io', queue='project'),
     # swarm (TIFR): install_production.sh swarm; Lustre /user1 for everything (no staging: ~1.1 GB/s per node)
@@ -600,6 +601,13 @@ def site_block(a, R):
             + (['SIM_SELECT=%s   # the nodes, named: only these have a working fabric port (setup_production.py '
                 'LEAP_FABRIC_NODES; compute-4-3: port down)' % leap_select(R)]
                if a.site == 'leap' and R['SIM'][3] > 1 else []))
+    if a.site == 'pawna' and len(R['SIM']) > 3 and R['SIM'][3] > 1:
+        # MPI ranks over several nodes: pkd_drain.py knows one node's disk only, so no staging
+        return '\n'.join([
+            'PBS_QUEUE=%s' % a.queue,
+            'SIM_NODES=%d; SIM_MPIPROCS=2; SIM_PLACE=scatter:excl   # SIM_NCPU cores per node; 2 MPI ranks per node' % R['SIM'][3],
+            'SIM_ENV=%s/scripts/pkdgrav3_pipeline/pawna/env_pawna_mpi.sh   # Open MPI over TCP (eth0)' % SANDBOX,
+            'SIM_STAGING=0           # snapshots and checkpoints written straight to SCRATCH (NFS)'])
     if a.site == 'pawna':
         return ('PBS_QUEUE=%s\n'
                 'SIM_STAGING=1           # snapshots and checkpoints written to the node\'s SSD, copied to NFS during the run'
@@ -789,7 +797,11 @@ def setup_cosmo(a, cosmo):
     if a.sidm is not None:
         peak_gb += SIDM_BPP * float(N) ** 3 / 1e9
         if a.site == 'pawna' and peak_gb * 1.05 > 700:
-            sys.exit('SIDM at %d^3 needs ~%.0f GB: more than one pawna node' % (N, peak_gb))
+            # whole nodes of 192 cores over pawna's 10 Gb/s Ethernet (env_pawna_mpi.sh); 2048^3: 2 nodes, ~590 GB each
+            nodes = int(np.ceil(1.1 * peak_gb / 700))
+            if nodes > 2:
+                sys.exit('SIDM at %d^3 needs ~%.0f GB: more than two pawna nodes' % (N, peak_gb))
+            res['SIM'] = (192, '700gb', res['SIM'][2], nodes)
         if a.site != 'pawna' and not a.sim_nodes and not a.sim_gpu:
             # whole nodes as soon as one node cannot hold SIDM_MEM_MARGIN x the estimate
             cap = NODE_MEM_GB.get(a.site, 480)
