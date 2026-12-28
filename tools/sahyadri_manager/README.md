@@ -224,6 +224,10 @@ job (restart) to the pegasus project queue, charged to the project budget; the s
 one submission, and later jobs use the run.conf's queue again (`manager.py queue-once <stem/rN>` cancels; the run
 card shows it with a cancel button). submit_pipeline.sh takes `--queue Q --project P` for this.
 
+Queues in `budget.free_queues` (default `low_priority`) are not checked against the budget and not debited: amgr books
+them on a separate service unit (`lowqueuecost`). Their jobs start after those of the other queues. One simulation job
+there: `manager.py queue-once <run> low_priority`; limits per user: 4 running jobs, 512 cores, 48 h.
+
 ## Watchdog (alerts)
 
 Red **ALERT** lines on a run's card, also written to `manager.log` and the run's actions once when they start and

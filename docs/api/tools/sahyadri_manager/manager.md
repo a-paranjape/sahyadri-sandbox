@@ -335,6 +335,15 @@ queued(sc, kind, name)
 
 Core hours (cores x requested wall) of our jobs waiting in the site's PBS on this budget, or None.
 
+### Budgets.free_queues
+
+```python
+free_queues(sc)
+```
+
+Queues of a site (its config `sc`) whose jobs are not charged to the core-hour budgets: `budget.free_queues`,
+default pegasus' `low_priority` (amgr books it on a separate service unit, `lowqueuecost`).
+
 ### Budgets.estimate
 
 ```python
@@ -347,14 +356,15 @@ estimate(self, cfg, key)
 ### Budgets.check
 
 ```python
-check(self, cfg, run, stages, project=None)
+check(self, cfg, run, stages, project=None, queue=None)
 ```
 
 Raise `BudgetWait` if the budget of `run` cannot pay for `stages` (comma separated).
 
 The need is the sum of `job_coreh` over the stages; the site's `reserve_coreh` is kept back. A
 reading older than `FRESH` s is renewed first (if the token still works). On success the need is debited,
-so submissions between two amgr readings cannot overspend.
+so submissions between two amgr readings cannot overspend. `queue` is this submission's queue (None: the
+run's); a queue in `free_queues` is neither checked nor debited.
 
 ### Budgets.refresh
 

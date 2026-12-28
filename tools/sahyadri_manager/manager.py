@@ -472,7 +472,7 @@ class Budgets:
             return None
         tot = 0.0
         for j in J.values():
-            if j.get('job_state') not in ('Q', 'H', 'W'):
+            if j.get('job_state') not in ('Q', 'H', 'W') or j.get('queue') in Budgets.free_queues(sc):
                 continue
             proj = j.get('project', '_pbs_project_default')
             mine = (proj == name) if kind == 'project' else proj in ('', '_pbs_project_default')
@@ -480,6 +480,12 @@ class Budgets:
                 rl = j.get('Resource_List', {})
                 tot += float(rl.get('ncpus', 0) or 0) * hours(rl.get('walltime', '0'))
         return tot
+
+    @staticmethod
+    def free_queues(sc):
+        """Queues of a site (its config ``sc``) whose jobs are not charged to the core-hour budgets: ``budget.free_queues``,
+        default pegasus' ``low_priority`` (amgr books it on a separate service unit, ``lowqueuecost``)."""
+        return (sc.get('budget') or {}).get('free_queues', ['low_priority'])
 
     def estimate(self, cfg, key):
         """``(core hours left, state, note)``; state ``ok`` (fresh), ``estimate`` (from an older reading),
@@ -502,13 +508,16 @@ class Budgets:
             return left, 'unknown', 'project reading %.1f h old (shared budget; needs a fresh amgr reading)' % (age / 3600)
         return left, 'ok' if age < self.FRESH else 'estimate', ''
 
-    def check(self, cfg, run, stages, project=None):
+    def check(self, cfg, run, stages, project=None, queue=None):
         """Raise ``BudgetWait`` if the budget of ``run`` cannot pay for ``stages`` (comma separated).
 
         The need is the sum of :func:`job_coreh` over the stages; the site's ``reserve_coreh`` is kept back. A
         reading older than ``FRESH`` s is renewed first (if the token still works). On success the need is debited,
-        so submissions between two amgr readings cannot overspend.
+        so submissions between two amgr readings cannot overspend. ``queue`` is this submission's queue (None: the
+        run's); a queue in :meth:`free_queues` is neither checked nor debited.
         """
+        if (queue or run_queue(run)) in self.free_queues(cfg['sites'][run.site]):
+            return
         key = self.which(cfg, run, project)     # project: this submission's -P (None: the run.conf's)
         if key is None:
             return
@@ -1377,7 +1386,8 @@ class Run:
             r = ssh(S['login'], 'PATH=/opt/pbs/bin:$PATH ' + line)
             what = dict(what or {}, site=psite)
         elif self.remote:     # qsub on the site's login node, with the run's own run.conf there
-            BUDGETS.check(cfg or Run.CFG, self, stages, project=(once.get('project') or '') if once else None)
+            BUDGETS.check(cfg or Run.CFG, self, stages, project=(once.get('project') or '') if once else None,
+                          queue=once['queue'] if once else None)
             sub = os.path.join(self.E['REMOTE_SANDBOX'], 'scripts', 'pkdgrav3_pipeline', 'submit_pipeline.sh')
             line = ' '.join(shlex.quote(x) for x in ['bash', sub, self.E['REMOTE_CONF'], '--stages', stages] + list(extra))
             r = ssh((cfg or Run.CFG)['sites'][self.site]['login'], 'PATH=/opt/pbs/bin:$PATH ' + line)
