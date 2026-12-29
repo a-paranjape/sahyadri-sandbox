@@ -290,6 +290,15 @@ maintenance gate's estimate of a Rockstar batch uses the jobs of that site, else
 ({NPART: s per snapshot}; pride `{"2048": 3432}`). In production since 25-26 Nov: swarm r6, r7, leap r100 (pride
 `max_rockstar` 2). Guide section 19.
 
+**Only some stages there (`POST_STAGES`, since 29 Dec 2026).** With `POST_STAGES="rockstar"` in the run.conf only Rockstar
+goes to `POST_SITE`; ctrees, vahc, fits, parquet, verify, ... run on the run's own site with its run.conf, or on `REST_SITE`
+with `REST_CONF` when these are set (a leap run: leap has no halo codes, so swarm). Plan options: swarm
+`post_site=pride post_stages=rockstar`; leap `post_site=pride post_stages=rockstar rest_site=swarm`. For a registered run:
+`post_site_conf.py <run.conf> --site pride --stages rockstar --force` on pride, for a leap run also `post_site_conf.py
+<run.conf> --site swarm --rest` on swarm, then `manager.py reload-conf <run>`. Second accounts: `--post-site-name
+swarajit-pride`. Reason: pride reads /user1 at ~0.1 GB/s (swarm ~1 GB/s); per 2048^3 run ctrees 39 h, vahc 145-149 h, fits
+45-47 h, parquet 8-9 h on pride (r6, r7) against 17-27, 29-44, 11-13 and 1-2 h on pawna (r3-r12; job events).
+
 ## A second account on swarm and pride (`kind`)
 
 Another user's account can have its own sites, install and scratch on the same clusters, e.g. `swarajit-swarm` and

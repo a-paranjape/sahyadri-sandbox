@@ -27,6 +27,11 @@ and appends to the run.conf (a marked block, replaced when run again):
 
 The run manager then submits the halo stages on <site> with that configuration (after ``manager.py reload-conf``, or
 for a new run when it is registered). Nothing is submitted here. Undo: delete the marked block from run.conf.
+
+Only some stages on the post site: ``--stages rockstar`` adds ``POST_STAGES="rockstar"`` to the block; the manager runs the
+other halo stages on the run's own site with its run.conf (swarm: ~1 GB/s to /user1 against pride's ~0.1 GB/s). A leap
+run has no halo codes on leap: run this script also with the swarm install and ``--site swarm --rest``, which writes
+run.post_swarm.conf and a second marked block (REST_SITE, REST_CONF) for the stages not in POST_STAGES.
 """
 import argparse
 import os
@@ -40,6 +45,8 @@ import setup_production as sp  # noqa: E402
 POST_STAGES = 'rockstar, ctrees, vahc, vpot, dprof, fits, parquet, verify, xcorr, vprof'
 MARK0 = '# ---- post-processing site (post_site_conf.py)'
 MARK1 = '# ---- end post-processing site'
+MARK0R = '# ---- site of the other halo stages (post_site_conf.py --rest)'
+MARK1R = '# ---- end site of the other halo stages'
 SHARED = ('swarm', 'leap', 'pride')     # the clusters that share /user1
 
 
@@ -62,6 +69,12 @@ def site_resources(site, N):
     if site == 'pride':
         vf[0] = min(vf[0], 20)          # pride nodes have 20 cores
     return R, vf, sp.parquet_resources(N)
+
+
+def without_block(text, m0, m1):
+    """``text`` without the marked block ``m0`` .. ``m1`` (and the empty lines before it)."""
+    i, j = text.find('\n' + m0), text.find(m1)
+    return text if i < 0 or j < i else text[:i].rstrip('\n') + '\n' + text[j + len(m1):].lstrip('\n')
 
 
 def post_text(conf_text, kv, site, sim_conf):
@@ -95,8 +108,7 @@ def post_text(conf_text, kv, site, sim_conf):
     # replaced where the run.conf has them, never added (run.conf files from before stage dprof stay as they were)
     opt = [(r'DPROF_NCPU=', 'DPROF_NCPU=%d; DPROF_MEM=%s; DPROF_WALL=%s' % sp.dprof_resources(N, R))]
     lines, seen = [], set()
-    i0 = conf_text.find('\n' + MARK0)
-    body = conf_text if i0 < 0 else conf_text[:i0 + 1]
+    body = without_block(without_block(conf_text, MARK0, MARK1), MARK0R, MARK1R)
     for line in body.splitlines():
         for pre, new in repl + opt:
             if line.startswith(pre):
@@ -122,9 +134,16 @@ def main():
     ap.add_argument('--site', default='pride', choices=('pride', 'swarm'), help='where the halo stages run')
     ap.add_argument('--post-site-name', default=None, help="name of the post site in the run manager's config.json when it "
                     "differs from --site (a second account's site, e.g. swarajit-pride): written as POST_SITE")
+    ap.add_argument('--stages', default='', help='only these stages on the post site, e.g. rockstar (default: all halo stages)')
+    ap.add_argument('--rest', action='store_true', help='this site runs the halo stages that --stages of the post site leaves '
+                    'out (REST_SITE, REST_CONF)')
     ap.add_argument('--force', action='store_true', help='replace an existing post configuration')
     ap.add_argument('--dry-run', action='store_true', help='print the post configuration only')
     a = ap.parse_args()
+    stages = a.stages.replace(',', ' ').split()
+    bad = set(stages) - set(POST_STAGES.split(', '))
+    if bad or (a.rest and stages):
+        sys.exit('--stages: %s' % ('unknown %s' % ', '.join(sorted(bad)) if bad else 'not with --rest'))
     conf = os.path.abspath(a.conf)
     text = open(conf).read()
     kv = load_kv(text)
@@ -147,15 +166,19 @@ def main():
     with open(out + '.tmp', 'w') as f:
         f.write(new)
     os.replace(out + '.tmp', out)
-    i0 = text.find('\n' + MARK0)
-    base = text if i0 < 0 else text[:i0 + 1]
-    block = '\n'.join([MARK0, '# halo stages (%s) on %s with %s; remove this block to run them on %s again'
-                       % (POST_STAGES, a.site, os.path.basename(out), sim_site),
-                       'POST_SITE=%s' % (a.post_site_name or a.site), 'POST_CONF=%s' % out, MARK1]) + '\n'
+    m0, m1 = (MARK0R, MARK1R) if a.rest else (MARK0, MARK1)
+    base = without_block(text, m0, m1)
+    name = a.post_site_name or a.site
+    what = 'the halo stages not in POST_STAGES' if a.rest else 'halo stages (%s)' % (', '.join(stages) or POST_STAGES)
+    block = [m0, '# %s on %s with %s; remove this block to run them on %s again' % (what, a.site, os.path.basename(out), sim_site)]
+    block += ['REST_SITE=%s' % name, 'REST_CONF=%s' % out] if a.rest else ['POST_SITE=%s' % name, 'POST_CONF=%s' % out]
+    if stages:
+        block.append('POST_STAGES="%s"   # the other halo stages: REST_SITE if set, else %s with this file' % (' '.join(stages), sim_site))
+    block = '\n'.join(block + [m1]) + '\n'
     with open(conf + '.tmp', 'w') as f:
         f.write(base.rstrip('\n') + '\n\n' + block)
     os.replace(conf + '.tmp', conf)
-    print('wrote %s\nmarked %s: POST_SITE=%s POST_CONF=%s' % (out, conf, a.post_site_name or a.site, out))
+    print('wrote %s\nmarked %s: %s_SITE=%s' % (out, conf, 'REST' if a.rest else 'POST', name))
     print('manager (pawna): manager.py reload-conf %s:%s/r%s   (refreshes the mirror config)'
           % (sim_site, kv['STEM'], kv['REAL']))
 

@@ -33,12 +33,18 @@ and appends to the run.conf (a marked block, replaced when run again):
 
 The run manager then submits the halo stages on <site> with that configuration (after ``manager.py reload-conf``, or
 for a new run when it is registered). Nothing is submitted here. Undo: delete the marked block from run.conf.
+
+Only some stages on the post site: ``--stages rockstar`` adds ``POST_STAGES="rockstar"`` to the block; the manager runs the
+other halo stages on the run's own site with its run.conf (swarm: ~1 GB/s to /user1 against pride's ~0.1 GB/s). A leap
+run has no halo codes on leap: run this script also with the swarm install and ``--site swarm --rest``, which writes
+run.post_swarm.conf and a second marked block (REST_SITE, REST_CONF) for the stages not in POST_STAGES.
 ```
 
 ## Contents
 
 - [`load_kv`](#load_kv) - `KEY=value` pairs of a run.conf text (first assignment of a line; comments dropped; `;` separated).
 - [`site_resources`](#site_resources) - Halo-stage resources of `site` for N^3 (setup\_production.py tables).
+- [`without_block`](#without_block) - `text` without the marked block `m0` .. `m1` (and the empty lines before it).
 - [`post_text`](#post_text) - The post-site configuration: `conf_text` (the run.conf) with this install's paths and the site's resources.
 - [`main`](#main) - Command line: write run.post\_&lt;site&gt;.conf next to the run.conf and mark the run.conf (see the module help).
 
@@ -57,6 +63,14 @@ site_resources(site, N)
 ```
 
 Halo-stage resources of `site` for N^3 (setup\_production.py tables).
+
+## without_block
+
+```python
+without_block(text, m0, m1)
+```
+
+`text` without the marked block `m0` .. `m1` (and the empty lines before it).
 
 ## post_text
 

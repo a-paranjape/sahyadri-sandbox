@@ -60,7 +60,7 @@ The manager runs `setup_production.py` for a line only when it is next to start 
 first by priority, then line number), registers the run, queues its simulation and submits it when the limits,
 scratch space and (pegasus) budget allow. Options: `hold` (set up at once, paused), `not_before=YYYY-MM-DDTHH:MM`,
 `keep_full_z="..."`, `keep_pct=N`, `root=DIR`, `archive=DIR`, `nodes=N`, `gpu=1`, `rs_batch=0`, `rs_nodes=N`,
-`post_site=pride` (halo stages elsewhere), `rs_batch`. Full list in the plan file header. Priority: lower first.
+`post_site=pride` (halo stages elsewhere; `post_stages=rockstar`: only these there, the others on the run's site or `rest_site=swarm`), `rs_batch`. Full list in the plan file header. Priority: lower first.
 Removing or moving a line that has not started un-plans it; a run that started is kept.
 
 ### 3.2 By kind of run
@@ -72,7 +72,7 @@ Removing or moving a line that has not started un-plans it; a run that started i
 | smaller test (64^3-512^3) | same line with the smaller N; up to 512^3 needs no approval, larger needs it (CLAUDE.md) |
 | pegasus (IUCAA) | site `pegasus`, queue `project` (project budget, 96 h) or `regular` (user budget, 48 h) or `debug` (4 h); GPU `gpu=1 nodes=2`. Needs `amgr login` for budgets (below) |
 | second accounts | sites `swarajit-pegasus`, `swarajit-swarm`, `swarajit-pride` (README, "A second account") |
-| swarm / leap | site `swarm` or `leap`, queue `workq`; halo stages on pride with `post_site=pride` |
+| swarm / leap | site `swarm` or `leap`, queue `workq`; Rockstar on pride, the other halo stages on swarm: swarm `post_site=pride post_stages=rockstar`, leap `post_site=pride post_stages=rockstar rest_site=swarm` |
 | SIDM (self-interacting dark matter) | option `sidm=<sigma/m in cm^2/g>` [`sidm_w=<w km/s>`], e.g. `swarm workq default 2048 200 3 4 sidm=1 post_site=pride`: run `default2048_sidm1/r3`, twin of CDM `default2048/r3` (same ICs); swarm only (its SIDM install), 3 nodes x 60 cores at 2048^3; stage dprof in the chain. Guide section 20 |
 | a run set up by hand | `python scripts/pkdgrav3_pipeline/production/setup_production.py --cosmo default --N 512 --L 200 --real 1 [--site S] [--schedule P]`, then `manager.py add <run.conf>` (or `add pegasus:<conf there>`; `--paused` to hold). `--schedule` registers and queues in one step |
 | run only on one queue once | `manager.py queue-once <run> <queue> [project]` |

@@ -789,8 +789,17 @@ state `ms` and the derived status `D`.
 stage_site(self, stages)
 ```
 
-Where `stages` (comma separated) run: `POST_SITE` for halo stages of a run that has one, else the run's
-site (the simulation and the archive pulls always stay with the run's site).
+Where `stages` (comma separated) run: `POST_SITE` for halo stages of a run that has one (only those in
+`POST_STAGES` when that is set; the others on `REST_SITE`, if any), else the run's site (the simulation and
+the archive pulls always stay with the run's site). One submission cannot span two sites: ValueError.
+
+### Run.site_conf
+
+```python
+site_conf(self, site)
+```
+
+The run's configuration file for jobs on `site` (a path there): POST\_CONF, REST\_CONF or its run.conf.
 
 ### Run.submit
 
@@ -932,12 +941,14 @@ path (on that site).
 ### Manager.plan_post_site
 
 ```python
-plan_post_site(self, P, conf)
+plan_post_site(self, P, conf, rest=False)
 ```
 
 Plan option `post_site=<site>`: run post\_site\_conf.py with that site's install on the run's run.conf, so the
 halo stages run there (POST\_SITE/POST\_CONF) from the start. Done before the run is registered; re-running it is
 harmless (it rewrites the same post configuration, and refuses a different one without --force).
+`post_stages=rockstar` sends only those stages there; the others stay on the run's site or, with
+`rest_site=<site>` (`rest=True` here), go to a third one (leap runs: swarm).
 
 ### Manager.plan_next
 

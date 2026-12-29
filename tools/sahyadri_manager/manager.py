@@ -1062,6 +1062,10 @@ class Run:
         self.name = '%s%s/r%s' % (self.site + ':' if self.remote else '', self.E['STEM'], self.E['REAL'])
         # halo stages on another cluster sharing the run's file system (post_site_conf.py: POST_SITE, POST_CONF)
         self.post_site = (self.E.get('POST_SITE') or None) if self.remote and self.E.get('POST_CONF') else None
+        # POST_STAGES: only these halo stages on POST_SITE (empty: all); the others on REST_SITE with REST_CONF when set
+        # (a leap run: leap has no halo codes), else on the run's own site with its run.conf
+        self.post_stages = set((self.E.get('POST_STAGES') or '').replace(',', ' ').split())
+        self.rest_site = (self.E.get('REST_SITE') or None) if self.remote and self.E.get('REST_CONF') else None
         self.outs = retention.planned_outputs(self.E, self.P)
         self.step_index = {o[1]: o[0] for o in self.outs}
         os.makedirs(os.path.join(self.P['state'], 'events'), exist_ok=True)
@@ -1356,11 +1360,28 @@ class Run:
         return 'simulation'
 
     def stage_site(self, stages):
-        """Where ``stages`` (comma separated) run: ``POST_SITE`` for halo stages of a run that has one, else the run's
-        site (the simulation and the archive pulls always stay with the run's site)."""
-        if self.post_site and stages and all(x not in ('sim', 'archive', 'archb') for x in stages.split(',')):
-            return self.post_site
-        return self.site
+        """Where ``stages`` (comma separated) run: ``POST_SITE`` for halo stages of a run that has one (only those in
+        ``POST_STAGES`` when that is set; the others on ``REST_SITE``, if any), else the run's site (the simulation and
+        the archive pulls always stay with the run's site). One submission cannot span two sites: ValueError."""
+        def one(st):
+            """The site of one stage."""
+            if st in ('sim', 'archive', 'archb'):
+                return self.site
+            if self.post_site and (not self.post_stages or st in self.post_stages):
+                return self.post_site
+            return self.rest_site or self.site
+        where = {one(x) for x in (stages or 'sim').split(',')}
+        if len(where) > 1:
+            raise ValueError('stages %s of %s run on different sites (%s)' % (stages, self.name, ', '.join(sorted(where))))
+        return where.pop()
+
+    def site_conf(self, site):
+        """The run's configuration file for jobs on ``site`` (a path there): POST_CONF, REST_CONF or its run.conf."""
+        if site != self.site:
+            for s, k in ((self.post_site, 'POST_CONF'), (self.rest_site, 'REST_CONF')):
+                if s == site:
+                    return self.E[k]
+        return self.E['REMOTE_CONF']
 
     # ------------------------------------------------------------------ submission
     def submit(self, stages, extra=(), what=None, cfg=None):
@@ -1394,7 +1415,7 @@ class Run:
         if self.remote and psite != self.site:     # halo stages on the post site, with its configuration
             S = (cfg or Run.CFG)['sites'][psite]
             sub = os.path.join(S['sandbox'], 'scripts', 'pkdgrav3_pipeline', 'submit_pipeline.sh')
-            line = ' '.join(shlex.quote(x) for x in ['bash', sub, self.E['POST_CONF'], '--stages', stages] + list(extra))
+            line = ' '.join(shlex.quote(x) for x in ['bash', sub, self.site_conf(psite), '--stages', stages] + list(extra))
             r = ssh(S['login'], 'PATH=/opt/pbs/bin:$PATH ' + line)
             what = dict(what or {}, site=psite)
         elif self.remote:     # qsub on the site's login node, with the run's own run.conf there
@@ -1568,8 +1589,8 @@ class Manager:
         """``run.derive`` with the qstat snapshot of the run's own site."""
         if run.remote:
             jobs, qt, _ok = self.qsite.get(run.site, ({}, 0.0, None))
-            if run.post_site:      # its halo jobs are in the post site's PBS
-                pj, pqt, _pok = self.qsite.get(run.post_site, ({}, 0.0, None))
+            for other in {run.post_site, run.rest_site} - {None, run.site}:      # its halo jobs are in that site's PBS
+                pj, pqt, _pok = self.qsite.get(other, ({}, 0.0, None))
                 jobs, qt = dict(jobs, **pj), min(qt, pqt)
             return run.derive(jobs, qt)
         return run.derive(self.qjobs, self.qtime)
@@ -1579,6 +1600,7 @@ class Manager:
         lines (a new site has no run yet: without it no simulation slot is computed and its first line never starts)."""
         return sorted({r.site for r in self.runs.values() if r.remote}
                       | {r.post_site for r in self.runs.values() if getattr(r, 'post_site', None)}
+                      | {r.rest_site for r in self.runs.values() if getattr(r, 'rest_site', None)}
                       | {x for x in self.plan_sites if x in (self.cfg.get('sites') or {})})
 
     def refresh_qstat_site(self, site):
@@ -1697,13 +1719,18 @@ class Manager:
             raise RuntimeError('setup_production.py on %s failed (rc %d): %s' % (P['site'], rc, out.strip()[-400:]))
         if o.get('post_site'):
             how += '; ' + self.plan_post_site(P, conf)
+            if o.get('rest_site'):
+                how += '; ' + self.plan_post_site(P, conf, rest=True)
         return conf, how
 
-    def plan_post_site(self, P, conf):
+    def plan_post_site(self, P, conf, rest=False):
         """Plan option ``post_site=<site>``: run post_site_conf.py with that site's install on the run's run.conf, so the
         halo stages run there (POST_SITE/POST_CONF) from the start. Done before the run is registered; re-running it is
-        harmless (it rewrites the same post configuration, and refuses a different one without --force)."""
-        ps, sim = str(P['opts']['post_site']), P['site']
+        harmless (it rewrites the same post configuration, and refuses a different one without --force).
+        ``post_stages=rockstar`` sends only those stages there; the others stay on the run's site or, with
+        ``rest_site=<site>`` (``rest=True`` here), go to a third one (leap runs: swarm)."""
+        ps, sim = str(P['opts']['rest_site' if rest else 'post_site']), P['site']
+        stages = '' if rest else str(P['opts'].get('post_stages') or '')
         shared = ('swarm', 'leap', 'pride')
         if site_kind(sim, self.cfg) not in shared or site_kind(ps, self.cfg) not in shared or ps == sim:
             raise RuntimeError('post_site=%s: the run must be on swarm or leap and the post site another of %s'
@@ -1716,14 +1743,16 @@ class Manager:
         post = os.path.join(os.path.dirname(conf), 'run.post_%s.conf' % pk)
         # already switched (an earlier pass marked the run.conf): post_site_conf.py would refuse the marked run.conf
         cmd = 'grep -q %s %s && [ -f %s ] && echo MARKED || %s' % (
-            shlex.quote('^POST_SITE=%s' % ps), shlex.quote(conf), shlex.quote(post),
+            shlex.quote('^%s=%s' % (('REST_SITE', ps) if rest else ('POST_STAGES', '"%s"' % stages.replace(',', ' ')) if stages
+                                    else ('POST_SITE', ps))), shlex.quote(conf), shlex.quote(post),
             ' '.join(shlex.quote(x) for x in [S['python'], script, conf, '--site', pk]
-                     + (['--post-site-name', ps] if ps != pk else [])))
+                     + (['--post-site-name', ps] if ps != pk else []) + (['--stages', stages] if stages else [])
+                     + (['--rest'] if rest else [])))
         r = ssh(S['login'], cmd, timeout=600)
         if r.returncode != 0:
             raise RuntimeError('post_site_conf.py on %s failed (rc %d): %s'
                                % (ps, r.returncode, (r.stdout + r.stderr).strip()[-400:]))
-        return 'halo stages on %s%s' % (ps, ' (already set)' if 'MARKED' in r.stdout.split() else '')
+        return '%s on %s%s' % ('other halo stages' if rest else stages or 'halo stages', ps, ' (already set)' if 'MARKED' in r.stdout.split() else '')
 
     def plan_next(self, entries):
         """Plan lines to set up now -> ({key}, {key: (site position, n waiting on the site)}). A line is set up only when
@@ -2926,7 +2955,7 @@ class Manager:
                    os.path.join(E['SANDBOX'], 'scripts', 'pkdgrav3_pipeline', 'rs_salvage.py'), run.conf] + args
         else:
             S = self.cfg['sites'][site]
-            conf = E['POST_CONF'] if site != run.site else E['REMOTE_CONF']
+            conf = run.site_conf(site)
             line = ' '.join(shlex.quote(x) for x in [S['python'], os.path.join(S['sandbox'], 'scripts', 'pkdgrav3_pipeline',
                                                                                'rs_salvage.py'), conf] + args)
             cmd = ['ssh'] + SSH_OPTS + ['-o', 'ControlPath=none', S['login'], line]
@@ -3096,10 +3125,12 @@ class Manager:
         E = run.E
         SC = site_cfg(self.cfg, run.site)
         qtime = self.qsite.get(run.site, ({}, 0.0))[1] if run.remote else self.qtime
-        PS = run.stage_site('rockstar')       # halo stages: the post site when the run has one
+        PS = run.stage_site('rockstar')       # Rockstar: the post site when the run has one
         PC = site_cfg(self.cfg, PS)
-        if PS != run.site:
-            qtime = min(qtime, self.qsite.get(PS, ({}, 0.0))[1])
+        HS = run.stage_site('verify')         # the stages after Rockstar: the same site unless POST_STAGES leaves them out
+        HC = site_cfg(self.cfg, HS)
+        for x in {PS, HS} - {run.site}:
+            qtime = min(qtime, self.qsite.get(x, ({}, 0.0))[1])
         # failures and vanished jobs
         waiting_gone = False
         for j in D['jobs']:
@@ -3197,10 +3228,11 @@ class Manager:
             return 0
         if self.qinfo(run)['state'] == 'closed':     # nothing new into a closed queue (drain: post-processing goes on)
             return 0
-        if PS != run.site and (self.queues.get((PS, DEFAULT_QUEUE.get(site_kind(PS, self.cfg), 'workq'))) or {}).get('state') == 'closed':
-            return 0                                 # the post site's queue is closed
         n_out = len(run.outs)
         rs_done = set(D['rs_done'])
+        x = PS if len(rs_done) < n_out else HS
+        if x != run.site and (self.queues.get((x, DEFAULT_QUEUE.get(site_kind(x, self.cfg), 'workq'))) or {}).get('state') == 'closed':
+            return 0                                 # the queue of the next stage's site is closed
         # ---- Rockstar
         if len(rs_done) < n_out:
             if any(j['stage'] == 'rockstar' for j in D['active']):
@@ -3234,15 +3266,15 @@ class Manager:
         lv = D['last'].get('verify')
         archived = bool(D['archive'] and int(D['archive'].get('ok', 0)))
         post = [s for s in post_of(E) if not (archived and s == 'parquet')]   # an archived run stays as archived
-        if PC.get('max_pbs_queued') is not None:
+        if HC.get('max_pbs_queued') is not None:
             # one stage at a time: the first whose newest job is not a success newer than the previous stage's
             prev = None
             for st in post:
                 j = D['last'].get(st)
                 if j is None or j['status'] != 'done' or (prev and jobnum(j['job']) < jobnum(prev['job'])):
-                    if self.pbs_room(PS):
+                    if self.pbs_room(HS):
                         run.submit(st, [], dict(chain=st, sequential=True))
-                        self.took(PS)
+                        self.took(HS)
                     return 0
                 prev = j
         elif not any(D['last'].get(s) for s in post):
@@ -4228,7 +4260,9 @@ class Manager:
                 trash=run.ms.get('trash'), purged=run.ms.get('purged'), bg=self.bg_view(run), scheduled=run.ms.get('scheduled'),
                 restarts=run.ms.get('restarts', 0), actions=run.ms.get('actions', [])[-30:],
                 budget_msg=getattr(run, 'budget_msg', None) if getattr(run, 'budget_wait', None) else None,
-                maint_msg=getattr(run, 'maint_msg', None), queue_once=run.ms.get('queue_once'), post_site=run.post_site,
+                maint_msg=getattr(run, 'maint_msg', None), queue_once=run.ms.get('queue_once'),
+                post_site=run.post_site and run.post_site + ((' (%s)' % ', '.join(sorted(run.post_stages))) if run.post_stages else '')
+                + (', others on %s' % run.rest_site if run.rest_site else ''),
                 stalled=getattr(run, 'stalled', None), archive_msg=getattr(run, 'archive_msg', None),
                 alerts=getattr(run, 'alerts_shown', {}), rs_redo=D.get('rs_redo', []), rewinds=D.get('rewinds', []),
                 keep=dict(full=pl['full_z'] if pl else [], pct=pl['subsample_pct'] if pl else None,
