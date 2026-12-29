@@ -407,7 +407,8 @@ PEGASUS_PROJECT = 'hpc2502016'
 GPU_NODE_MEM = '360gb'
 RS_NODE_MEM = '360gb'    # Rockstar memory per pegasus node (Skylake nodes: 385 GB, ~370 GB usable)
 RS_MARGIN = 1.1          # Rockstar over several nodes: memory asked for = 1.1 x rockstar_mem, spread over the nodes
-PEGASUS_WALL = dict(project='96:00:00', regular='48:00:00', debug='04:00:00')
+# low_priority: not charged to the budgets, 48 h, 512 cores and 4 running jobs per user (29 Dec 2026)
+PEGASUS_WALL = dict(project='96:00:00', regular='48:00:00', debug='04:00:00', low_priority='48:00:00')
 
 
 def resources_pegasus(N, queue):
