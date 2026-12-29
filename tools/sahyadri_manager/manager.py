@@ -1118,6 +1118,18 @@ class Run:
                 for k in ('step',):
                     if k in e:
                         e[k] = str(e[k])
+                # a job on a full disk can write an empty number (r83, 29 Dec 2026: ndone ""): never pass it on
+                empty = [k for k in ('ndone', 'nout', 'rc', 'ok', 'first', 'last', 'upto') if e.get(k) == '']
+                if empty:
+                    log('%s: event %s of job %s has empty %s%s' % (
+                        self.name, e.get('ev'), e.get('job'), ', '.join(empty),
+                        ': left out' if {'first', 'last', 'upto'} & set(empty) else ' (rc counts as 1, others as missing)'))
+                    if {'first', 'last', 'upto'} & set(empty):
+                        continue
+                    for k in empty:
+                        del e[k]
+                    if 'rc' in empty:
+                        e['rc'] = 1
                 self.ev.append(e)
                 new += 1
                 if e.get('ev') == 'snap_ready' and e.get('step') in self.step_index:

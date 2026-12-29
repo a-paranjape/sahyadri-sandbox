@@ -263,7 +263,7 @@ for s in sys.argv[3:]:
 PYEOF
 extra=$(ls "$PKC_DIR" 2>/dev/null | sed -n 's/^snap\.\([0-9]*\)\.s.*\.pkc$/\1/p' | sort -u | grep -vxF -f snapnames.txt | tr '\n' ' ')
 [ -n "$extra" ] && stamp "snapshots that are not planned outputs (wall-time/STOP exits), not used: $extra"
-NDONE=$(grep -c . snapnames.txt)
+NDONE=$(grep -c . snapnames.txt); NDONE=${NDONE:-0}   # empty when snapnames.txt could not be written (disk full)
 stamp "pkdgrav3 exit $rc; $NDONE of $NOUT outputs: $(tr '\n' ' ' < snapnames.txt | cut -c1-300)"
 sleep 2; kill $SNAPWATCH_PID $MEMWATCH_PID $CHKPRUNE_PID 2>/dev/null; pkill -P $SNAPWATCH_PID 2>/dev/null
 # the complete outputs, checked (pkcreader): the manager's list of snapshots that Rockstar may use
