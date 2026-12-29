@@ -1473,3 +1473,10 @@ full force evaluation and takes twice as long: those steps are left out here.
 A second pawna node adds memory but no speed; on pegasus 4 nodes are 3.4 x one node. The numbers of scatterings of the
 two 1024^3 runs agree to 1 in 5000. `install_sidm.sh pegasus` builds into `~/sahyadri_pipeline/pkdgrav3_sidm2`
 (skylake-avx512, runs on every node type).
+
+**Cost at late times (pegasus jobs 41796 + 41823, 29 Dec 2026).** 512^3 in 50 Mpc/h: the particle mass, softening and 2126
+steps of the 2048^3 L200 run, on 4 debug nodes, to z = 0 with one restart: 4 h 19 min in all, 101 outputs. Gravity + tree +
+domain decomposition per step (snap.timing): 9.0 s (steps 0-199), 7.9 s (400-599), 5.4 s (from 800 on). The SIDM neighbour
+searches (ReSmooth lines of the log) add 9-15% of the gravity time at all epochs; largest pair probability 0.097 (bound 0.1).
+Times 64 particles: ~11.5 days for 2048^3 on 4 such nodes, ~6 days on 8 if the scaling holds (not measured beyond 4); a 50 Mpc/h box has fewer
+massive halos than 200 Mpc/h, so this is a lower estimate.
