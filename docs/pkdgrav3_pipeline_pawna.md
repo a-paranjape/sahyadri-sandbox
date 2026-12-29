@@ -1453,3 +1453,23 @@ deploy beside the one of this branch (15.5): one commit of the fork's branch `si
 | Identify | every run's log starts with `pkdgrav3 3.5.1 (git v3.5.1-sidm.2) using Python ...`, in each job and restore; every `.pkc` header has `sim.code_git` = `v3.5.1-sidm.2` and a `sidm` member (model, sigma/m, w, neighbours, kappa, pair-probability bound, thinning, seed): pkcreader's `s.info['sim']['code_git']` and `s.info['sidm']`. A build from a later commit shows `v3.5.1-sidm.2-<n>-g<hash>`. The CDM binary (`pkdgrav3_io`) names its code only in the `.pkc` headers (`code_git`) |
 | Switch | `SITES['swarm']['pkd_sidm']` in `setup_production.py` names the install that new SIDM runs get; deploy as in 15.5. Runs set up before keep the install their run.conf names |
 | Update | a new commit goes to a new directory (e.g. `pkdgrav3_sidm_<commit>`), is checked, then `pkd_sidm` points to it. `install_sidm.sh` refuses to rebuild a directory that a run in `/user1/shadab/sahyadri_scratch` names (`FORCE=1` overrides; the run's restarts would get the new binary), the production `pkdgrav3_io`, and a clone that is not the fork |
+
+### 20.2 SIDM on several nodes: pawna and pegasus (28–29 Dec 2026)
+
+Same set-up everywhere: `v3.5.1-sidm.2`, seed 63048, L200, sigma/m 2 cm^2/g, w 1000 km/s, integer positions. Seconds per
+step are the Gravity column of `snap.timing` (steps from z = 49 on). A step after a checkpoint or an output needs a second
+full force evaluation and takes twice as long: those steps are left out here.
+
+| Test | pawna (192-core nodes, 10 Gb/s Ethernet, TCP) | pegasus debug (32-core Xeon 6426Y nodes, InfiniBand) |
+|---|---|---|
+| Job | 2540116 (one node), 2540117 (nodes 1 + 4, 120 cores each) | 41789 (hpc081–084, 2 ranks x 16 threads per node) |
+| Test 1 on 1, 2, 4 ranks | passed, bitwise identical | passed, bitwise identical |
+| 512^3 | 1 node 12.8 s; 2 nodes 13.7 s | 1 node 36.5 s; 2 nodes 20.0 s; 4 nodes 10.8 s |
+| 1024^3 | 2 nodes ~70 s | 4 nodes ~81 s |
+| 1024^3 checkpoint (77 GB) | 570–610 s (straight to NFS) | 96–108 s (Lustre) |
+| Peak memory per node, 1024^3 | ~80 GB | ~40 GB |
+| Stop, checkpoint, restart; `pkc_check` | passed | passed |
+
+A second pawna node adds memory but no speed; on pegasus 4 nodes are 3.4 x one node. The numbers of scatterings of the
+two 1024^3 runs agree to 1 in 5000. `install_sidm.sh pegasus` builds into `~/sahyadri_pipeline/pkdgrav3_sidm2`
+(skylake-avx512, runs on every node type).

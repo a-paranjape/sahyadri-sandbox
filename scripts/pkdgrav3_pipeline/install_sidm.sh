@@ -6,6 +6,8 @@
 #                                       /user1/$USER/sahyadri_pipeline/pkdgrav3_sidm2, next to pkdgrav3_io
 #   bash install_sidm.sh pawna [DIR]    DIR default /user/$USER/sahyadri_prod/pkdgrav3_sidm2; built with
 #                                       bench/phase0/compile_pawna.sh, DIR/venv linked to the production venv
+#   bash install_sidm.sh pegasus [DIR]  DIR default ~/sahyadri_pipeline/pkdgrav3_sidm2; target skylake-avx512 as the
+#                                       production build (runs on every node type)
 #   PKD_COMMIT=<tag or sha>  that release tag (e.g. v3.5.1-sidm.2) or commit of the branch, checked out detached
 #                      (default: the branch head, fast-forwarded)
 #   FORCE=1            rebuild DIR although runs in the site's production scratch (SCR) name it: their restarts would
@@ -24,12 +26,15 @@
 # names it), check it with tests/sidm/swarm/verify_bitwise.pbs of the pkdgrav3 fork, then point SITES pkd_sidm at it;
 # runs set up before keep theirs.
 set -eu
-SITE=${1:?usage: install_sidm.sh swarm [DIR]}
+SITE=${1:?usage: install_sidm.sh swarm|pawna|pegasus [DIR]}
 case $SITE in
   swarm) R=${2:-/user1/$USER/sahyadri_sidm/pkdgrav3_io}; PROD=${PROD:-/user1/$USER/sahyadri_pipeline/pkdgrav3_io}
          ARCH=icelake-server; SCR=${SCR:-/user1/$USER/sahyadri_scratch} ;;
   pawna) R=${2:-/user/$USER/sahyadri_prod/pkdgrav3_sidm2}; PROD=${PROD:-/user/$USER/sahyadri_prod/pkdgrav3_io}
          ARCH=auto; SCR=${SCR:-/user/$USER/sahyadri_scratch} ;;
+  pegasus) R=${2:-$HOME/sahyadri_pipeline/pkdgrav3_sidm2}; PROD=${PROD:-$HOME/sahyadri_pipeline/pkdgrav3_io}
+         ARCH=skylake-avx512; SCR=${SCR:-/data/project/hpc2502016/shadab/sahyadri_scratch}
+         CONDA_BASE=${CONDA_BASE:-$HOME/miniconda3} ;;
   *) echo "install_sidm.sh: no SIDM install recipe for $SITE yet"; exit 1 ;;
 esac
 BRANCH=${PKD_BRANCH:-sidm}

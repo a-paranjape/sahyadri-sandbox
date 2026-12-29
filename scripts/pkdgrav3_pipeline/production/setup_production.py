@@ -372,7 +372,8 @@ SITES = dict(
                codes='/user/{user}/sahyadri_prod/codes', pkd='/user/{user}/sahyadri_prod/pkdgrav3_io', queue='workq',
                pkd_sidm='/user/{user}/sahyadri_prod/pkdgrav3_sidm2'),  # release v3.5.1-sidm.2
     pegasus=dict(root='/data/project/hpc2502016/{short}/sahyadri_scratch', archive='/storage/shadab/sahyadri_sims',
-                 codes=PEG_HOME + '/codes', pkd=PEG_HOME + '/pkdgrav3_io', queue='project'),
+                 codes=PEG_HOME + '/codes', pkd=PEG_HOME + '/pkdgrav3_io', queue='project',
+                 pkd_sidm=PEG_HOME + '/pkdgrav3_sidm2'),  # release v3.5.1-sidm.2
     # swarm (TIFR): install_production.sh swarm; Lustre /user1 for everything (no staging: ~1.1 GB/s per node)
     swarm=dict(root='/user1/{user}/sahyadri_scratch', archive='/storage/shadab/sahyadri_sims',
                codes='/user1/{user}/sahyadri_pipeline/codes', pkd='/user1/{user}/sahyadri_pipeline/pkdgrav3_io',
@@ -712,7 +713,7 @@ def main():
         if a.pkd_io_root is None:
             if not S.get('pkd_sidm'):
                 sys.exit('--sidm: no SIDM install known on %s (SITES pkd_sidm); give --pkd-io-root' % a.site)
-            a.pkd_io_root = S['pkd_sidm'].format(user=os.environ.get('USER', 'shadab'))
+            a.pkd_io_root = S['pkd_sidm'].format(user=os.environ.get('USER', 'shadab'), home=os.path.expanduser('~'))
         exe = os.path.join(a.pkd_io_root, 'build', 'pkdgrav3')
         if not a.no_install_check and not os.access(exe, os.X_OK):
             sys.exit('--sidm: no SIDM pkdgrav3 at %s: install it with install_sidm.sh, or give --pkd-io-root' % exe)

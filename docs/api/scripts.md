@@ -243,6 +243,8 @@ SITES[site]['pkd_sidm'] names (run.conf PKD_IO_ROOT).
                                       /user1/$USER/sahyadri_pipeline/pkdgrav3_sidm2, next to pkdgrav3_io
   bash install_sidm.sh pawna [DIR]    DIR default /user/$USER/sahyadri_prod/pkdgrav3_sidm2; built with
                                       bench/phase0/compile_pawna.sh, DIR/venv linked to the production venv
+  bash install_sidm.sh pegasus [DIR]  DIR default ~/sahyadri_pipeline/pkdgrav3_sidm2; target skylake-avx512 as the
+                                      production build (runs on every node type)
   PKD_COMMIT=<tag or sha>  that release tag (e.g. v3.5.1-sidm.2) or commit of the branch, checked out detached
                      (default: the branch head, fast-forwarded)
   FORCE=1            rebuild DIR although runs in the site's production scratch (SCR) name it: their restarts would
