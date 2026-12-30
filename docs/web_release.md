@@ -57,7 +57,7 @@ the live files with the verified staged ones. Say so on the downloads page: the 
 to an old local file of the same name, so users must delete their old copies first.
 
 **Halo catalogs are Parquet only since 31 Dec 2026.** The r1 FITS files (rounded tree IDs, R500c shapes) were withdrawn, see
-the notice `downloads.html#fits-withdrawn`; do not publish FITS halo catalogs again.
+`changelog.html#2026-12-31`; do not publish FITS halo catalogs again.
 
 Check `plan` first: it stops on missing files unless `--allow-problems`. Use `--bwlimit KB/s` to throttle.
 Throughput measured on 19 Dec: about 110 MB/s; one covariance run (parquet 4 types + 1 % pkc) is about 465 GB, about 70 min.
@@ -95,6 +95,10 @@ Work in a clone/worktree on a branch off `sahyadri_webpage`; push to `sahyadri_w
    **run the new cells against the live server** before pushing (they download from it). The Parquet files need
    `pyarrow>=21` (pyarrow 19 fails with "Repetition level histogram size mismatch"); the notebook installs it.
 
+6. **`changelog.html`** (linked from the footer and the downloads page): add an entry at the top for every change to the
+   served data: new, replaced or removed files, what was wrong, and what users should do. `downloads.html` gets at most a
+   short notice linking to the entry (`changelog.html#YYYY-MM-DD`).
+
 Preview locally: `cd sahyadri_webpage && python3 -m http.server`, open `downloads.html?preview=1`
 (the data URLs point at the live server, so only promoted files will actually download).
 
@@ -105,7 +109,7 @@ D=$(date +%Y%m%d)
 ssh shadab@sahyadri.tifr.res.in "cd /var/www/html && for f in downloads.html covariance.html resources/catalog.js; do cp -n \$f \$f.bak_$D; done"
 # the live file may have been edited on the server: compare it with your base before overwriting
 curl -s https://sahyadri.tifr.res.in/downloads.html | diff - <(git show <last-deployed-commit>:sahyadri_webpage/downloads.html)
-scp downloads.html covariance.html shadab@sahyadri.tifr.res.in:/var/www/html/
+scp downloads.html covariance.html changelog.html shadab@sahyadri.tifr.res.in:/var/www/html/
 scp resources/catalog.js resources/reading_pkc.md resources/pkcreader.py shadab@sahyadri.tifr.res.in:/var/www/html/resources/
 git push origin <branch>:sahyadri_webpage       # keeps GitHub (and the Colab notebook) in step
 ```
@@ -118,5 +122,5 @@ Then check: HTTP 200 for the pages and a sample of the new files, e.g.
 2. `push --execute`, `verify`, `promote --execute`.
 3. Sample URLs return 200 and file sizes match the archive.
 4. `catalog.js`: new entries `released:false`; look at `downloads.html?preview=1` and `covariance.html`.
-5. Set `released:true`, deploy (section 3), push to GitHub, load the pages once.
+5. Add the `changelog.html` entry, set `released:true`, deploy (section 3), push to GitHub, load the pages once.
 6. Tell users: base URL, the reading note, `partial=True` for 1 % only; 100 % snapshots are in `pkc_full/`.
