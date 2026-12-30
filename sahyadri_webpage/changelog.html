@@ -34,6 +34,10 @@
             original halo finder and merger tree output.</li>
         <li><b>New:</b> halo catalogs of <code>var_w_m2048/r1</code> and <code>var_w_p2048/r1</code>
             (<code>basic</code> without the <code>b1</code> column, and <code>extended</code>; no <code>vahc</code>).</li>
+        <li><b>Correction, HDF5 particle velocities:</b> the files are unchanged, but their description was wrong. The velocities in
+            <code>comp_snapshot_*_velocities.h5</code> are in Gadget units, v<sub>pec</sub>/&radic;a, not peculiar km/s:
+            multiply them by &radic;a (a = 1/(1+z)). At z&nbsp;=&nbsp;0 there is no difference; at z&nbsp;=&nbsp;1 uncorrected
+            velocities are 41&nbsp;% too large. <code>.pkc</code> particles and halo catalogs are not affected.</li>
         <li><b>Column descriptions</b> on the Downloads page corrected (<code>Mvir</code>, <code>sam_Mvir</code>, <code>pid</code>,
             <code>upid</code>, column types) and added for the <code>tens</code> tables.</li>
       </ul>

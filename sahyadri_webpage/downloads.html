@@ -542,7 +542,7 @@ http://sahyadri.tifr.res.in/data/sahyadri_sims/
         <summary><span class="fname">Velocities</span>
           <code class="fpath">comp_snapshot_&lt;NNN&gt;_subsample&lt;x&gt;_velocities.h5</code>
           <span class="fmeta">compressed binary in HDF5</span></summary>
-        <p class="fdesc">Particle velocities (km/s). Stored with custom algorithmic compression (3–4×), so it must be
+        <p class="fdesc">Particle velocities in Gadget units, v<sub>pec</sub>/&radic;a in km/s: <b>multiply by &radic;a</b> (a = 1/(1+z), <code>Time</code> in the info file) to get the peculiar velocity in km/s. This differs from the <code>.pkc</code> files and the halo catalogs, which give peculiar velocities directly. Stored with custom algorithmic compression (3–4×), so it must be
         read with the Sahyadri reader rather than plain <code>h5py</code>.</p>
       </details>
   </div>
