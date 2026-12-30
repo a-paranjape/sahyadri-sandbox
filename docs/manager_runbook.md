@@ -77,6 +77,7 @@ Removing or moving a line that has not started un-plans it; a run that started i
 | SIDM (self-interacting dark matter) | option `sidm=<sigma/m in cm^2/g>` [`sidm_w=<w km/s>`], e.g. `swarm workq default 2048 200 3 4 sidm=1 post_site=pride`: run `default2048_sidm1/r3`, twin of CDM `default2048/r3` (same ICs); swarm only (its SIDM install), 3 nodes x 60 cores at 2048^3; stage dprof in the chain. Guide section 20 |
 | a run set up by hand | `python scripts/pkdgrav3_pipeline/production/setup_production.py --cosmo default --N 512 --L 200 --real 1 [--site S] [--schedule P]`, then `manager.py add <run.conf>` (or `add pegasus:<conf there>`; `--paused` to hold). `--schedule` registers and queues in one step |
 | run only on one queue once | `manager.py queue-once <run> <queue> [project]` |
+| halo jobs without core hours (pegasus) | `manager.py post-queue pegasus low_priority`; faster again: `manager.py post-queue pegasus -`; one run: `post-queue <run> <queue>` |
 | start at a given time | `manager.py schedule <run> --priority P --at "YYYY-MM-DD HH:MM"` |
 | submit now, ignoring the queue | page "Submit simulation", or `manager.py act submit_sim run=<run>` (add `force=1` to override the scratch-space check, `restart=1` to continue from the newest checkpoint) |
 | stop it from starting | `manager.py unschedule <run>`; pause automation of a run: `manager.py pause <run>` / `resume` |

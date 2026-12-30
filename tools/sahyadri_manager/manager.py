@@ -20,6 +20,8 @@
   manager.py queue <site> <queue> open|drain|closed   change a queue's state in the queues file (~/.sahyadri_mgr/queues.txt)
   manager.py reload-conf <[site:]stem/rN>   read the run.conf again (a remote run: fetched from its site first)
   manager.py queue-once <stem/rN> <queue> [project]   the run's next simulation job only on that queue (pegasus: project hpc2502016); no queue: clear
+  manager.py post-queue <site|run> <queue|->   post-processing jobs of a pegasus site or run on that queue, e.g. low_priority (not
+                                   charged, starts later); -: the run's own queue; for the jobs submitted from now on
   manager.py maint [<site> <start> <end|-> [note] | <site> clear]   list / add / remove maintenance windows
                                    (~/.sahyadri_mgr/maintenance.txt; YYYY-MM-DDTHH:MM local time; see below)
   manager.py limits [max_sim_running=3] [max_sim_queued=1] [max_sim_restarts=5] [max_rockstar=1] [scratch_reserve_gb=2000]
@@ -196,6 +198,7 @@ ZERO_OK = ('max_sim_queued', 'max_sim_restarts', 'scratch_reserve_gb', 'node_pro
 # user); with it, the post-processing stages are submitted one at a time, each after the previous one finished
 SITE_LIMIT_KEYS = ('max_sim_running', 'max_sim_queued', 'max_sim_restarts', 'max_rockstar', 'scratch_reserve_gb',
                    'max_pbs_queued')
+QUEUE_WALL = dict(low_priority='48:00:00', regular='48:00:00', debug='04:00:00')   # longest wall time (pegasus), for post_queue
 # requested wall time of a stage in run.conf (and submit_pipeline.sh's default when the key is not set)
 STAGE_WALL = dict(sim=('SIM_WALL', '24:00:00'), rockstar=('RS_WALL', '12:00:00'), ctrees=('CT_WALL', '08:00:00'),
                   vahc=('PP_WALL', '24:00:00'), vpot=('PP_WALL', '24:00:00'), dprof=('DPROF_WALL', '24:00:00'), fits=('FITS_WALL', '06:00:00'),
@@ -866,6 +869,26 @@ def run_queue(run):
     return run.E.get('PBS_QUEUE') or DEFAULT_QUEUE.get(site_kind(run.site), 'workq')
 
 
+def post_queue(run, cfg=None):
+    """The queue of the run's post-processing jobs (all stages but sim and archive) on its own site, or None for the
+    run's queue. The run's setting (``manager.py post-queue <run> ...``; ``-``: the run's queue) goes before the site's
+    ``post_queue`` in config.json (``manager.py post-queue <site> ...``)."""
+    q = run.ms.get('post_queue')
+    if not q:
+        q = (((cfg or Run.CFG or {}).get('sites') or {}).get(run.site) or {}).get('post_queue')
+    return None if not q or q == '-' or q == run_queue(run) else q
+
+
+def shorter_wall(extra, cap):
+    """submit_pipeline.sh arguments ``extra`` with ``--wall`` at most ``cap`` (HH:MM:SS)."""
+    extra = list(extra)
+    if '--wall' in extra:
+        i = extra.index('--wall') + 1
+        extra[i] = min(extra[i], cap, key=hours)
+        return extra
+    return extra + ['--wall', cap]
+
+
 def later_rs_jobs(D, job):
     """Rockstar jobs in ``D`` (derive) with a higher PBS id than ``job`` that have started: they wrote the halo
     directory after it. PBS ids only grow, so no clock is compared (node clocks differ: pawna 2-10 s, pride
@@ -1419,8 +1442,12 @@ class Run:
             r = ssh(S['login'], 'PATH=/opt/pbs/bin:$PATH ' + line)
             what = dict(what or {}, site=psite)
         elif self.remote:     # qsub on the site's login node, with the run's own run.conf there
-            BUDGETS.check(cfg or Run.CFG, self, stages, project=(once.get('project') or '') if once else None,
-                          queue=once['queue'] if once else None)
+            pq = None if 'sim' in stages.split(',') else post_queue(self, cfg)
+            if pq:            # post-processing on another queue (without a project: charged to the user, or free)
+                extra = shorter_wall(list(extra) + ['--queue', pq, '--project', ''], QUEUE_WALL.get(pq, '96:00:00'))
+                what = dict(what or {}, queue=pq, project='')
+            BUDGETS.check(cfg or Run.CFG, self, stages, project=(once.get('project') or '') if once else '' if pq else None,
+                          queue=once['queue'] if once else pq)
             sub = os.path.join(self.E['REMOTE_SANDBOX'], 'scripts', 'pkdgrav3_pipeline', 'submit_pipeline.sh')
             line = ' '.join(shlex.quote(x) for x in ['bash', sub, self.E['REMOTE_CONF'], '--stages', stages] + list(extra))
             r = ssh((cfg or Run.CFG)['sites'][self.site]['login'], 'PATH=/opt/pbs/bin:$PATH ' + line)
@@ -3226,8 +3253,9 @@ class Manager:
         if D['active'] and any(j['stage'] in ('ctrees', 'vahc', 'vpot', 'dprof', 'fits', 'parquet', 'xcorr', 'vprof', 'verify', 'archive')
                                for j in D['active']):
             return 0
-        if self.qinfo(run)['state'] == 'closed':     # nothing new into a closed queue (drain: post-processing goes on)
-            return 0
+        pq = post_queue(run, self.cfg)
+        if ((self.queues.get((run.site, pq)) or {}) if pq else self.qinfo(run)).get('state') == 'closed':
+            return 0                                 # nothing new into a closed queue (drain: post-processing goes on)
         n_out = len(run.outs)
         rs_done = set(D['rs_done'])
         x = PS if len(rs_done) < n_out else HS
@@ -3505,6 +3533,29 @@ class Manager:
             run.note('next simulation job only: queue %s%s (then %s again)'
                      % (q, ' -P %s' % a['project'] if a.get('project') else '', run_queue(run)))
             return 'next simulation job of %s goes to %s' % (run.name, q)
+        if act == 'set_post_queue':     # target: a site (config.json) or a run (its manager state)
+            q, tgt = (a.get('queue') or '').strip(), a.get('target') or ''
+            if q and not re.match(r'^[\w.-]+$', q):
+                raise ValueError('bad queue name')
+            if tgt in self.cfg['sites']:
+                if site_kind(tgt, self.cfg) != 'pegasus':
+                    raise ValueError('post_queue: only pegasus sites have more than one queue')
+                self.cfg['sites'][tgt]['post_queue'] = '' if q == '-' else q
+                save_cfg(self.cfg)
+                msg = '%s: post-processing jobs go to %s' % (tgt, q if q not in ('', '-') else "each run's own queue")
+                log(msg)
+            else:
+                run = next((r for r in self.runs.values() if tgt in (r.name, r.conf)), None)
+                if run is None:
+                    raise ValueError('no site or run %s' % tgt)
+                if site_kind(run.site, self.cfg) != 'pegasus':
+                    raise ValueError('post_queue: only runs on pegasus sites')
+                run.ms['post_queue'] = q or None
+                run.save()
+                msg = 'post-processing jobs go to %s%s' % (post_queue(run, self.cfg) or run_queue(run), '' if q else ' (site setting)')
+                run.note(msg)
+            self.next_hb = 0
+            return msg + '; jobs already in PBS stay where they are'
         if act == 'read_budgets':
             self.budget_next = 0
             self.budget_ev.set()
@@ -4261,6 +4312,7 @@ class Manager:
                 restarts=run.ms.get('restarts', 0), actions=run.ms.get('actions', [])[-30:],
                 budget_msg=getattr(run, 'budget_msg', None) if getattr(run, 'budget_wait', None) else None,
                 maint_msg=getattr(run, 'maint_msg', None), queue_once=run.ms.get('queue_once'),
+                post_queue=post_queue(run, self.cfg) if run.remote else None,
                 post_site=run.post_site and run.post_site + ((' (%s)' % ', '.join(sorted(run.post_stages))) if run.post_stages else '')
                 + (', others on %s' % run.rest_site if run.rest_site else ''),
                 stalled=getattr(run, 'stalled', None), archive_msg=getattr(run, 'archive_msg', None),
@@ -4281,7 +4333,8 @@ class Manager:
             for site in self.sites():
                 jobs, qt, qok = self.qsite.get(site, ({}, 0.0, None))
                 r_, q_ = self.sim_counts(derived, site) if derived else (0, 0)
-                site_info[site] = dict(limits={k: self.cfg['sites'][site].get(k) for k in SITE_LIMIT_KEYS},
+                site_info[site] = dict(post_queue=self.cfg['sites'][site].get('post_queue') or '',
+                                       pegasus=site_kind(site, self.cfg) == 'pegasus', limits={k: self.cfg['sites'][site].get(k) for k in SITE_LIMIT_KEYS},
                                        sims_running=r_, sims_queued=q_, qtime=qt, qok=qok,
                                        login=self.cfg['sites'][site].get('login'), data=self.cfg['sites'][site].get('data'))
             self.snapshot = dict(t=now(), runs=runs, disk=self.disk, reserve_gb=self.cfg.get('scratch_reserve_gb'),
@@ -4719,6 +4772,11 @@ def main():
             sys.exit('usage: manager.py queue-once <stem/rN> <queue> [project]   |   manager.py queue-once <stem/rN> (clear)')
         sys.exit(call(dict(action='queue_once', run=sys.argv[2], queue=sys.argv[3] if len(sys.argv) > 3 else '',
                            project=sys.argv[4] if len(sys.argv) > 4 else '')))
+    elif cmd == 'post-queue':
+        if len(sys.argv) not in (3, 4):
+            sys.exit('usage: manager.py post-queue <site|[site:]stem/rN> <queue|->   (-: the run\'s own queue; a run without queue: '
+                     'the site\'s setting again)')
+        sys.exit(call(dict(action='set_post_queue', target=sys.argv[2], queue=sys.argv[3] if len(sys.argv) > 3 else '')))
     elif cmd == 'maint':
         if len(sys.argv) == 2:
             w, errs = read_maint(load_cfg().get('maintenance_file'))

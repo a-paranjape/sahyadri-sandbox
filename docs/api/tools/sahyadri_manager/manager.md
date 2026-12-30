@@ -26,6 +26,8 @@ sahyadri_manager: runs the Sahyadri pipeline for many runs from the pawna head n
   manager.py queue <site> <queue> open|drain|closed   change a queue's state in the queues file (~/.sahyadri_mgr/queues.txt)
   manager.py reload-conf <[site:]stem/rN>   read the run.conf again (a remote run: fetched from its site first)
   manager.py queue-once <stem/rN> <queue> [project]   the run's next simulation job only on that queue (pegasus: project hpc2502016); no queue: clear
+  manager.py post-queue <site|run> <queue|->   post-processing jobs of a pegasus site or run on that queue, e.g. low_priority (not
+                                   charged, starts later); -: the run's own queue; for the jobs submitted from now on
   manager.py maint [<site> <start> <end|-> [note] | <site> clear]   list / add / remove maintenance windows
                                    (~/.sahyadri_mgr/maintenance.txt; YYYY-MM-DDTHH:MM local time; see below)
   manager.py limits [max_sim_running=3] [max_sim_queued=1] [max_sim_restarts=5] [max_rockstar=1] [scratch_reserve_gb=2000]
@@ -105,6 +107,8 @@ Runs on another site (cfg sites.<name>: pegasus, swarm; run.conf written there b
 - [`set_maint`](#set_maint) - Add a window `site start end` to maintenance.txt, or (`start` None) remove all lines of `site`.
 - [`hms`](#hms) - Seconds -&gt; a PBS walltime `HH:MM:SS` (rounded down to whole minutes).
 - [`run_queue`](#run_queue) - The PBS queue of a run: `PBS_QUEUE` from its run.conf, else the site's default queue.
+- [`post_queue`](#post_queue) - The queue of the run's post-processing jobs (all stages but sim and archive) on its own site, or None for the run's queue. The run's setting (`manager.py post-queue <run> ...`; `-`: the run's queue) goes before the site's `post_queue` in config.json (`manager.py post-queue <site> ...`).
+- [`shorter_wall`](#shorter_wall) - submit\_pipeline.sh arguments `extra` with `--wall` at most `cap` (HH:MM:SS).
 - [`later_rs_jobs`](#later_rs_jobs) - Rockstar jobs in `D` (derive) with a higher PBS id than `job` that have started: they wrote the halo directory after it. PBS ids only grow, so no clock is compared (node clocks differ: pawna 2-10 s, pride up to ~8 min).
 - [`pid_alive`](#pid_alive) - Is process `pid` running (and, with `word`, is it in its command line: a reused pid is not)?
 - [`site_cfg`](#site_cfg) - Limits of a site: the top-level ones for this host (pawna), sites.&lt;name&gt; for the others.
@@ -577,6 +581,24 @@ run_queue(run)
 ```
 
 The PBS queue of a run: `PBS_QUEUE` from its run.conf, else the site's default queue.
+
+## post_queue
+
+```python
+post_queue(run, cfg=None)
+```
+
+The queue of the run's post-processing jobs (all stages but sim and archive) on its own site, or None for the
+run's queue. The run's setting (`manager.py post-queue <run> ...`; `-`: the run's queue) goes before the site's
+`post_queue` in config.json (`manager.py post-queue <site> ...`).
+
+## shorter_wall
+
+```python
+shorter_wall(extra, cap)
+```
+
+submit\_pipeline.sh arguments `extra` with `--wall` at most `cap` (HH:MM:SS).
 
 ## later_rs_jobs
 

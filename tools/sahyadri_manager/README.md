@@ -228,6 +228,13 @@ Queues in `budget.free_queues` (default `low_priority`) are not checked against 
 them on a separate service unit (`lowqueuecost`). Their jobs start after those of the other queues. One simulation job
 there: `manager.py queue-once <run> low_priority`; limits per user: 4 running jobs, 512 cores, 48 h.
 
+**Post-processing on another queue.** `manager.py post-queue pegasus low_priority` (or the button under Queues) sends the
+halo jobs (Rockstar to verify) of all runs of that pegasus site to `low_priority`: no core hours, no budget wait, but
+they start after the jobs of the other queues. `manager.py post-queue pegasus -` goes back to each run's own queue when
+results are wanted sooner. One run only: `manager.py post-queue pegasus:<stem/rN> low_priority` (or `-`; without a queue:
+the site's setting again). It holds for jobs submitted from then on; wall times are cut to the queue's 48 h; simulations
+keep their queue. Settings: `sites.<name>.post_queue` in `config.json`, `post_queue` in the run's manager.json.
+
 ## Watchdog (alerts)
 
 Red **ALERT** lines on a run's card, also written to `manager.log` and the run's actions once when they start and

@@ -207,6 +207,7 @@ function renderRun(r, idx){
     ${r.archive_msg?`<div class="fail" style="border-color:var(--wait);background:var(--waitbg)">archive waiting: ${h(r.archive_msg)}</div>`:''}
     ${r.budget_msg?`<div class="fail" style="border-color:var(--wait);background:var(--waitbg)">waiting for core hours: ${h(r.budget_msg)}</div>`:''}
     ${r.queue_once?`<div class="small" style="margin-top:4px">next simulation job only: queue <b>${h(r.queue_once.queue)}</b>${r.queue_once.project?' -P '+h(r.queue_once.project):''} <button onclick="act({action:'queue_once', run:'${h(r.name)}', queue:''})">cancel</button></div>`:''}
+    ${r.post_queue?`<div class="small" style="margin-top:4px">post-processing on queue <b>${h(r.post_queue)}</b></div>`:''}
     ${r.maint_msg?`<div class="fail" style="border-color:var(--wait);background:var(--waitbg)">${h(r.maint_msg)}</div>`:''}
     ${simline}
     <div class="snaps">${snaps}</div>
@@ -330,6 +331,7 @@ function nodesCard(){
       ${n.rescue&&n.rescue.done===false?'<span class="muted small">rescuing…</span>':`<button onclick="rescueNode('${h(n.host)}')" title="copy what a rerun needs from the leftovers of ended jobs, then remove them">rescue leftovers</button>`}
       ${n.rescue?`<div class="small muted">${n.rescue.lines.map(x=>h(x)).join('<br>')}</div>`:''}</div>`).join('')}</div>`;
 }
+function setPostQueue(site,q){ if(confirm(site+': post-processing jobs from now on to '+(q||'each run\'s own queue')+'?')) act({action:'set_post_queue', target:site, queue:q||'-'}); }
 function setQueue(site,q,st){ if(confirm('Set queue '+site+':'+q+' to '+st+'?')) act({action:'set_queue', site:site, queue:q, state:st}); }
 function purge(name){
   const t=prompt('Permanently delete the trash of '+name+'?\nThe archive copy stays. Type the run name to confirm:');
@@ -509,6 +511,7 @@ function renderTabs(){
         `<td class="num">${x.sims_running}</td><td class="num">${x.sims_waiting}</td><td class="num">${x.scheduled||''}</td><td class="num">${x.runs}</td>`}
         <td class="small">${x.max_running!=null?'running ≤ '+x.max_running:''}${x.max_waiting!=null?' waiting ≤ '+x.max_waiting:''}${x.note?' <span class="muted">'+h(x.note)+'</span>':''}</td>
         <td>${['open','drain','closed'].filter(st=>st!==x.state).map(st=>`<button onclick="setQueue('${h(x.site)}','${h(x.queue)}','${st}')">${st}</button>`).join('')}</td></tr>`).join('')}</table></div>
+    ${Object.entries(S.sites||{}).filter(([k,x])=>x.pegasus).map(([k,x])=>`<div class="small" style="margin-top:4px">${h(k)}: post-processing on <b>${h(x.post_queue||"each run's own queue")}</b> ${x.post_queue?`<button onclick="setPostQueue('${h(k)}','')">own queue (charged, sooner)</button>`:`<button onclick="setPostQueue('${h(k)}','low_priority')">low_priority (not charged, later)</button>`}</div>`).join('')}
     <div style="margin-top:12px"><b>Maintenance windows</b> <span class="muted small">${h(S.maintenance_file||'')} · manager.py maint SITE START END [note] · simulations get a STOP file before the start, restart after the end (or once the site is back after its shutdown, if earlier)</span>
     ${(S.maintenance_errors||[]).map(e=>`<div class="small" style="color:var(--bad)">${h(e)}</div>`).join('')}
     ${(S.maintenance||[]).length?`<table style="margin-top:4px"><tr><th>site</th><th>start</th><th>end</th><th>STOP files</th><th>state</th><th></th></tr>${
