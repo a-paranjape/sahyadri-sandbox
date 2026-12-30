@@ -22,6 +22,65 @@
   </div>
 
 
+<section class="section">
+  <h2 class="section-title">Try it yourself: example notebook</h2>
+  <p class="section-sub">
+    A companion Jupyter notebook walks through a complete, minimal example — from
+    reading raw simulation output to a finished plot — using the simplified reader.
+  </p>
+
+  <p>
+    The notebook covers:
+  </p>
+  <ul>
+    <li>loading a compressed dark matter particle subsample with <code>SnapshotReader</code>,</li>
+    <li>slicing and scatter-plotting a thin 2D section of the simulation box,</li>
+    <li>loading a halo catalog and applying a mass cut, and</li>
+    <li>overlaying halos on the dark matter field, colored by linear bias and sized by virial radius.</li>
+  </ul>
+
+  <p>
+    Every cell is commented, so it doubles as a reference for the reader API used
+    throughout this page. Click <strong>Open in Colab</strong> to run it immediately
+    in your browser — the first cell installs dependencies and downloads a small 1%
+    sample dataset automatically, so there's nothing to set up locally. Prefer to run
+    it on your own machine instead? Download the notebook and point it at your own
+    downloaded data (see the <a href="downloads.html">data products</a> page).
+  </p>
+
+  <div class="nb-cta">
+    <p class="nb-cta-text">
+      <code>Sahyadri_read_particles.ipynb</code> — dark matter + halo catalog walkthrough
+    </p>
+    <div class="nb-cta-buttons">
+      <a class="nb-btn nb-btn-github"
+       href="https://github.com/a-paranjape/sahyadri-sandbox/blob/sahyadri_webpage/sahyadri_webpage/resources/Sahyadri_read_particles.ipynb"
+         download="Sahyadri_read_particles.ipynb">
+         <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38
+                   0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13
+                   -.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66
+                   .07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15
+                   -.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0
+                   1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82
+                   1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01
+                   1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+        </svg>
+        Download notebook
+      </a>
+      <a class="nb-btn nb-btn-colab"
+         href="https://colab.research.google.com/github/a-paranjape/sahyadri-sandbox/blob/sahyadri_webpage/sahyadri_webpage/resources/Sahyadri_read_particles.ipynb"
+         target="_blank" rel="noopener">
+         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="8.5" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2"/>
+          <circle cx="15.5" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2"/>
+        </svg>
+        Open in Colab
+      </a>
+    </div>
+  </div>
+</section>
+
 
 <div class="section">
     <h2 class="section-title">Getting Started</h2>
@@ -34,18 +93,20 @@
 <span class="comment"># Step 1 - download the basic, extended and VAHC catalogs for the default</span>
 <span class="comment"># simulation at z = 0 (snapshot 100). Run these once, in a shell:</span>
 <span class="comment">#</span>
-<span class="comment">#   BASE=http://sahyadri.tifr.res.in/data/sahyadri_sims/halos/sahyadri/default2048/r1/compressed</span>
-<span class="comment">#   wget -c $BASE/out_100_basic.fits.gz</span>
-<span class="comment">#   wget -c $BASE/out_100_vahc.fits.gz</span>
+<span class="comment">#   BASE=http://sahyadri.tifr.res.in/data/sahyadri_sims/halos/sahyadri/default2048/r1/parquet</span>
+<span class="comment">#   wget -c $BASE/out_100_basic.parquet</span>
+<span class="comment">#   wget -c $BASE/out_100_vahc.parquet</span>
+<span class="comment">#   pip install pandas "pyarrow&gt;=21"</span>
+<span class="comment"># (FITS halo catalogs are no longer served: see the notice on the Downloads page)</span>
 
 <span class="kw">import</span> numpy <span class="kw">as</span> np
 <span class="kw">import</span> matplotlib.pyplot <span class="kw">as</span> plt
 <span class="kw">from</span> matplotlib.colors <span class="kw">import</span> LogNorm
-<span class="kw">from</span> astropy.table <span class="kw">import</span> Table
+<span class="kw">import</span> pandas <span class="kw">as</span> pd
 
 <span class="comment"># Step 2 - read the catalogs (rows are matched across basic / extended / vahc)</span>
-basic = Table.<span class="fn">read</span>(<span class="str">"out_100_basic.fits.gz"</span>)
-vahc  = Table.<span class="fn">read</span>(<span class="str">"out_100_vahc.fits.gz"</span>)
+basic = pd.<span class="fn">read_parquet</span>(<span class="str">"out_100_basic.parquet"</span>, columns=[<span class="str">"Mvir"</span>, <span class="str">"Rvir"</span>, <span class="str">"rs"</span>])
+vahc  = pd.<span class="fn">read_parquet</span>(<span class="str">"out_100_vahc.parquet"</span>, columns=[<span class="str">"lam1_R5Mpch"</span>, <span class="str">"lam2_R5Mpch"</span>, <span class="str">"lam3_R5Mpch"</span>])
 
 <span class="comment"># Step 3 - mass and concentration from the basic catalog.</span>
 <span class="comment"># Concentration is the standard NFW definition c = Rvir / rs.</span>

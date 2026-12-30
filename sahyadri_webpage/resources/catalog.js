@@ -1,5 +1,6 @@
-/* Sahyadri data catalogue: what exists on the server for the NEW products (parquet halo catalogs, 1% .pkc subsample).
-   The Gadget r1 FITS/HDF5 products are not listed here (the builder keeps its old behaviour for them).
+/* Sahyadri data catalogue: what exists on the server (parquet halo catalogs, 1% .pkc subsample).
+   The Gadget r1 HDF5 particle files are not listed here (the builder keeps its old behaviour for them).
+   FITS halo catalogs were withdrawn on 31 Dec 2026: Parquet is the only halo format.
    "released": false  ->  shown by the builder only with  downloads.html?preview=1  (review before going public).
    Generated from scripts/web_release/publish_to_sahyadri.py (catalog command) plus hand-written status. */
 const CATALOG = {

@@ -1,11 +1,11 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
-from astropy.table import Table
+import pandas as pd                    # needs pyarrow >= 21
 
 # Step 2 - read the catalogs (rows are matched across basic / extended / vahc)
-basic = Table.read("out_100_basic.fits.gz")
-vahc  = Table.read("out_100_vahc.fits.gz")
+basic = pd.read_parquet("out_100_basic.parquet", columns=["Mvir", "Rvir", "rs"])
+vahc  = pd.read_parquet("out_100_vahc.parquet", columns=["lam1_R5Mpch", "lam2_R5Mpch", "lam3_R5Mpch"])
 
 # Step 3 - mass and concentration from the basic catalog.
 # Concentration is the standard NFW definition c = Rvir / rs.

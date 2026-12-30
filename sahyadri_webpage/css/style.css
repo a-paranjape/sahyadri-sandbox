@@ -144,6 +144,30 @@ img { max-width: 100%; height: auto; display: block; }
   max-width: 640px; line-height: 1.7; margin-bottom: 32px;
 }
 
+.note-block{
+  background:#fdf4e0;
+  border:1px solid #f0dcae;
+  border-left:3px solid #9a6b12;
+  border-radius:8px;
+  padding:14px 16px;
+  margin:16px 0;
+}
+.note-block .note-title{
+  font-weight:600;
+  font-size:.9rem;
+  color:#9a6b12;
+  margin:0 0 6px;
+}
+.note-block p{
+  margin:0;
+  font-size:.9rem;
+  color:#5c6376;
+}
+.note-block code{
+  font-family:'IBM Plex Mono', monospace;
+  font-size:.85em;
+}
+
 .section-rule {
   display: block; width: 40px; height: 2px;
   background: var(--accent); border: none;
@@ -560,3 +584,100 @@ img { max-width: 100%; height: auto; display: block; }
   .nav, .mobile-menu { display: none !important; }
   .page-wrapper { padding-top: 0 !important; }
 }
+
+/* ------------------------------------------------------------------
+   Notebook call-to-action buttons ("Download notebook" / "Open in Colab")
+   Used on data-products.html and the learning/getting-started page.
+
+   Scoped under .nb-cta so it can't collide with other page styles.
+   Drop this block into shared css/style.css once, or paste the whole
+   <style> tag inline wherever you use .nb-cta if you'd rather keep pages
+   self-contained.
+------------------------------------------------------------------- */
+
+.nb-cta {
+  --nb-radius: 10px;
+  --nb-border: #dfe3e8;
+  --nb-github: #24292f;
+  --nb-github-hover: #000000;
+  --nb-colab-a: #f9ab00;
+  --nb-colab-b: #e8710a;
+  margin: 1.75rem 0;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--nb-border);
+  border-radius: var(--nb-radius);
+  background: #fafbfc;
+}
+
+.nb-cta-text {
+  margin: 0 0 1rem 0;
+  font-size: 0.97rem;
+  line-height: 1.55;
+  color: #3a3f47;
+}
+
+.nb-cta-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.nb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.05rem;
+  border-radius: 999px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+  line-height: 1;
+  border: 1px solid transparent;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+}
+
+.nb-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(16, 24, 40, 0.12);
+}
+
+.nb-btn svg {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+
+/* "Download notebook" — GitHub-flavored, outlined */
+.nb-btn-github {
+  background: #ffffff;
+  border-color: var(--nb-border);
+  color: var(--nb-github);
+}
+
+.nb-btn-github:hover {
+  background: var(--nb-github);
+  color: #ffffff;
+  border-color: var(--nb-github);
+}
+
+/* "Open in Colab" — filled, Colab-orange gradient */
+.nb-btn-colab {
+  background: linear-gradient(135deg, var(--nb-colab-a), var(--nb-colab-b));
+  color: #ffffff;
+}
+
+.nb-btn-colab:hover {
+  filter: brightness(1.05);
+}
+
+@media (max-width: 480px) {
+  .nb-cta-buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .nb-btn {
+    justify-content: center;
+  }
+}
+
