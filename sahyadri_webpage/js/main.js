@@ -81,7 +81,7 @@
         '<div class="footer-desc">' +
           "High-resolution N-body simulations for precision low-redshift cosmology. " +
           "Designed for DESI BGS, 4MOST, and next-generation survey science. " +
-          "Run on Pegasus Cluster at IUCAA Pune." +
+          "Run on the Pegasus cluster at IUCAA, Pune, and the Pawna and Swarm clusters at TIFR, Mumbai." +
         "</div>" +
         '<div class="footer-desc"><a href="changelog.html">Data change log</a></div>' +
         '<div class="footer-copy">© 2026 Sahyadri Collaboration</div>' +
