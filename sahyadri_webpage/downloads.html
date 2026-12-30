@@ -174,8 +174,9 @@
 
 <div class="note-block">
   <p class="note-title">Availability &mdash; some products are still being staged</p>
-  <p>Halo catalogs are not yet available for <code>var_w_m2048</code> and <code>var_w_p2048</code>; we expect to release them in the
-     coming weeks. Particle subsamples are currently available only for
+  <p>For <code>var_w_m2048</code> and <code>var_w_p2048</code> the <code>basic</code> and <code>extended</code> halo
+     catalogs are available; their tidal catalogs (<code>vahc</code>) and the <code>b1</code> column of
+     <code>basic</code> are not. Particle subsamples are currently available only for
      <code>default2048</code>, <code>var_Om_m2048</code> and <code>var_Om_p2048</code>, with the
      remaining cosmologies to follow over the coming months. In the meantime, the download
      builder may generate URLs for files that are not yet on the server.</p>
@@ -376,7 +377,7 @@ http://sahyadri.tifr.res.in/data/sahyadri_sims/
 <tr><td class="cn">T/|U|</td><td><span class="dt">f4</span></td><td>Ratio of kinetic to potential energy</td></tr>
 <tr><td class="cn">Mpeak</td><td><span class="dt">f4</span></td><td>Maximum mass ever achieved by this halo in M☉/h</td></tr>
 <tr><td class="cn">Vpeak</td><td><span class="dt">f4</span></td><td>Maximum circular velocity ever achieved in km/s</td></tr>
-<tr><td class="cn">b1</td><td><span class="dt">f4</span></td><td>halo-by-halo bias as defined in arXiv:1706.09906 and arXiv:2001.08760</td></tr></tbody></table>
+<tr><td class="cn">b1</td><td><span class="dt">f4</span></td><td>halo-by-halo bias as defined in arXiv:1706.09906 and arXiv:2001.08760 (not in the var_w runs)</td></tr></tbody></table>
       </details>
       <details class="fcard">
         <summary><span class="fname">Extended catalog</span>
@@ -826,11 +827,13 @@ function render(){
   } else snapResolved.innerHTML = `<span style="color:var(--warn)">No valid snapshots parsed.</span>`;
 
   const urls=buildUrls();
+  const noType = state.fam==="halos" ? [...state.content].filter(t=>[...state.cosmos].some(c=>state.reals.some(r=>{const e=runEntry(c,r); return e && !e.halos_parquet.includes(t);}))) : [];
   fileCount.textContent = `${urls.length} file${urls.length===1?"":"s"}`;
   const rr=document.getElementById("realResolved");
   rr.innerHTML = !state.reals.length ? `<span style="color:var(--warn)">No valid realisations parsed.</span>`
     : `Resolved: <b>${state.reals.length>8 ? state.reals.length+" realisations, r"+state.reals[0]+" \u2026 r"+state.reals[state.reals.length-1] : state.reals.map(r=>"r"+r).join(", ")}</b>`
-      + (skipped ? ` &mdash; <span style="color:var(--warn)">${skipped} cosmology/realisation combination${skipped===1?"":"s"} not available for this product</span>` : "");
+      + (skipped ? ` &mdash; <span style="color:var(--warn)">${skipped} cosmology/realisation combination${skipped===1?"":"s"} not available for this product</span>` : "")
+      + (noType.length ? ` &mdash; <span style="color:var(--warn)">${noType.join(", ")} not available for some of the selected runs</span>` : "");
 
   // terminal preview (HTML-colored, capped) + plain script
   const wgetOpts = state.mirror ? "-c -x -nH --cut-dirs=1" : "-c";
