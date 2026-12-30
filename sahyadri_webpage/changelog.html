@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Change log — Sahyadri</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,300;8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="site-nav"></div>
+<div class="page-wrapper">
+
+  <div class="section">
+    <h2 class="section-title">Change log</h2>
+    <p class="section-sub">Changes to the data on this server, newest first: new releases, corrections and withdrawn files.
+       Files are listed relative to <code>http://sahyadri.tifr.res.in/data/sahyadri_sims/</code>; to download them use the
+       <a href="downloads.html">Downloads</a> page.</p>
+    <hr class="section-rule">
+
+    <div class="card" id="2026-12-31" style="margin-bottom:24px">
+      <div class="card-title">31 December 2026 &mdash; FITS halo catalogs withdrawn, r1 Parquet catalogs corrected</div>
+      <p><b>What to do.</b> If you have FITS halo catalogs, or Parquet halo catalogs of any <code>r1</code> run downloaded
+         before this date, delete them and download the Parquet files again. Delete the old files first:
+         <code>wget -c</code>, which our download scripts use, would append to an old file of the same name and leave it corrupted.
+         Rows and column names are the same as in the FITS files (<a href="downloads.html#readers">how to read Parquet</a>).</p>
+      <p style="margin-top:12px"><b>Changes</b></p>
+      <ul class="science-list">
+        <li><b>Removed:</b> all FITS halo catalogs, <code>halos/sahyadri/&lt;cosmo&gt;/r1/compressed/</code>. Halo catalogs are
+            served only in Parquet from now on.</li>
+        <li><b>Replaced:</b> the Parquet halo catalogs of the nine <code>r1</code> runs
+            (<code>default2048</code> and <code>var_{As,h,ns,Om}_{m,p}2048</code>), all 101 snapshots, made again from the
+            original halo finder and merger tree output.</li>
+        <li><b>New:</b> halo catalogs of <code>var_w_m2048/r1</code> and <code>var_w_p2048/r1</code>
+            (<code>basic</code> without the <code>b1</code> column, and <code>extended</code>; no <code>vahc</code>).</li>
+        <li><b>Column descriptions</b> on the Downloads page corrected (<code>Mvir</code>, <code>sam_Mvir</code>, <code>pid</code>,
+            <code>upid</code>, column types) and added for the <code>tens</code> tables.</li>
+      </ul>
+      <p style="margin-top:12px"><b>Problems in the FITS files</b></p>
+  <ul class="science-list">
+    <li><b>Halo and tree IDs are rounded</b> in <code>extended</code>. <code>desc_id</code>, <code>Tree_root_ID</code>,
+        <code>Tidal_ID</code>, <code>Future_merger_MMP_ID</code>, <code>desc_pid</code> and the breadth-first and
+        depth-first IDs were stored as 32-bit floats, which cannot hold integers this large. In the snapshots we checked
+        about 98&ndash;99% of the <code>desc_id</code> (z&nbsp;&gt;&nbsp;0) and <code>Tree_root_ID</code> values are off, by up to 64.
+        Do not use them to link halos between snapshots or to follow merger trees. <code>id</code>, <code>pid</code>,
+        <code>upid</code> and <code>haloID</code> are correct.</li>
+    <li><b>Halo shapes are not the ones documented.</b> <code>b_to_a</code>, <code>c_to_a</code> and
+        <code>A[x]</code>, <code>A[y]</code>, <code>A[z]</code> in <code>extended</code> hold the values measured within
+        R500c, not those of the whole halo; the latter are missing. The Parquet files have both
+        (the R500c ones are named <code>b_to_a_500c</code> etc.).</li>
+    <li><b>One file is incomplete:</b> <code>var_h_p2048/r1</code>, <code>out_100_vahc.fits.gz</code> is cut off and cannot be
+        read to the end.</li>
+    <li><b><code>default2048</code> at z&nbsp;=&nbsp;0:</b> the tidal quantities in <code>out_100_vahc</code> come from a different
+        run of the tidal-field code than the current ones, and differ from them; <code>b1</code> differs by less than 0.001.</li>
+  </ul>
+      <p style="margin-top:12px">The earlier <code>r1</code> Parquet files were converted from these FITS files and have the same ID and shape
+         problems. Quick check: in a corrected <code>extended</code> file the column <code>b_to_a_500c</code> exists and
+         <code>desc_id</code> is an integer. Masses, radii, positions, velocities and the other columns were not affected, and
+         neither were the covariance realisations (<code>r3</code> onwards).</p>
+    </div>
+
+    <div class="card" id="2026-12-19" style="margin-bottom:24px">
+      <div class="card-title">19 December 2026 &mdash; Parquet catalogs and first covariance realisation</div>
+      <ul class="science-list">
+        <li><b>New:</b> covariance realisation <code>default2048/r3</code>: halo catalogs in Parquet, the 1&nbsp;% particle
+            subsample as <code>.pkc</code> files, and all particles of snapshot 82 (see <a href="covariance.html">Covariance runs</a>).</li>
+        <li><b>New:</b> halo catalogs of the nine <code>r1</code> runs in Parquet (replaced on 31 December 2026, see above).</li>
+      </ul>
+    </div>
+
+    <div class="card" id="2026-06" style="margin-bottom:24px">
+      <div class="card-title">June &ndash; August 2026 &mdash; first release</div>
+      <ul class="science-list">
+        <li><b>New:</b> halo catalogs of the nine <code>r1</code> runs in FITS (withdrawn on 31 December 2026, see above).</li>
+        <li><b>New:</b> 1&nbsp;% particle subsamples (HDF5) of <code>default2048</code>, <code>var_Om_m2048</code> and
+            <code>var_Om_p2048</code>.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div id="site-footer"></div>
+<script src="js/main.js"></script>
+</body>
+</html>

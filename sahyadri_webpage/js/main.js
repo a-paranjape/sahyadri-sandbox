@@ -83,6 +83,7 @@
           "Designed for DESI BGS, 4MOST, and next-generation survey science. " +
           "Run on Pegasus Cluster at IUCAA Pune." +
         "</div>" +
+        '<div class="footer-desc"><a href="changelog.html">Data change log</a></div>' +
         '<div class="footer-copy">© 2026 Sahyadri Collaboration</div>' +
       "</footer>";
   }

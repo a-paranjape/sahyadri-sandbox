@@ -142,34 +142,11 @@
 </p>
 
 <div class="note-block" id="fits-withdrawn">
-  <p class="note-title">31 December 2026 &mdash; FITS halo catalogs withdrawn, r1 Parquet catalogs corrected</p>
-  <p>Halo catalogs are now served <b>only in Parquet</b>. The FITS files (<code>r1/compressed/out_*.fits.gz</code>) have
-     been removed from this server and will not be served any more. <b>If you downloaded FITS halo catalogs before,
-     please replace them with the Parquet files</b>; the file names, rows and column names carry over
-     (<a href="#readers">how to read them</a>).</p>
-  <p>Problems in the FITS files, all of them <code>r1</code> runs:</p>
-  <ul style="margin:6px 0 10px;padding-left:20px;font-size:.92rem">
-    <li><b>Halo and tree IDs are rounded</b> in <code>extended</code>. <code>desc_id</code>, <code>Tree_root_ID</code>,
-        <code>Tidal_ID</code>, <code>Future_merger_MMP_ID</code>, <code>desc_pid</code> and the breadth-first and
-        depth-first IDs were stored as 32-bit floats, which cannot hold integers this large. In the snapshots we checked
-        about 98&ndash;99% of the <code>desc_id</code> (z&nbsp;&gt;&nbsp;0) and <code>Tree_root_ID</code> values are off, by up to 64.
-        Do not use them to link halos between snapshots or to follow merger trees. <code>id</code>, <code>pid</code>,
-        <code>upid</code> and <code>haloID</code> are correct.</li>
-    <li><b>Halo shapes are not the ones documented.</b> <code>b_to_a</code>, <code>c_to_a</code> and
-        <code>A[x]</code>, <code>A[y]</code>, <code>A[z]</code> in <code>extended</code> hold the values measured within
-        R500c, not those of the whole halo; the latter are missing. The Parquet files have both
-        (the R500c ones are named <code>b_to_a_500c</code> etc.).</li>
-    <li><b>One file is incomplete:</b> <code>var_h_p2048/r1</code>, <code>out_100_vahc.fits.gz</code> is cut off and cannot be
-        read to the end.</li>
-    <li><b><code>default2048</code> at z&nbsp;=&nbsp;0:</b> the tidal quantities in <code>out_100_vahc</code> come from a different
-        run of the tidal-field code than the current ones, and differ from them; <code>b1</code> differs by less than 0.001.</li>
-  </ul>
-  <p><b>Parquet files of the <code>r1</code> runs downloaded before 31 December 2026 were converted from these FITS files and
-     have the same ID and shape problems: please download them again.</b> Quick check: in a corrected <code>extended</code> file the column
-     <code>b_to_a_500c</code> exists and <code>desc_id</code> is an integer. <b>Delete the old
-     files before downloading:</b> <code>wget -c</code>, which our download scripts use, would append to an old file of the same
-     name and leave it corrupted. Masses, radii, positions, velocities and the other
-     columns were not affected, and neither were the covariance realisations (<code>r3</code> onwards).</p>
+  <p class="note-title">31 December 2026 &mdash; halo catalogs are now Parquet only</p>
+  <p>FITS halo catalogs are no longer served, because they contain errors in the tree IDs and halo shapes. <b>If you
+     downloaded FITS halo catalogs, or <code>r1</code> Parquet halo catalogs before this date, please delete them and
+     download the Parquet files again.</b> Details and all other changes to the data:
+     <a href="changelog.html#2026-12-31">change log</a>.</p>
 </div>
 
 <div class="note-block">
