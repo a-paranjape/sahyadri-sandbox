@@ -4,7 +4,7 @@
 
 Generated from the docstrings of the Python modules and the header comments of the shell and PBS scripts by [`tools/gen_api_docs.py`](../../tools/gen_api_docs.py). Guides: [pkdgrav3 pipeline on pawna](../pkdgrav3_pipeline_pawna.md), [run manager](../../tools/sahyadri_manager/README.md), [halo potential tools handover](../handover_xcorr_vprof.md).
 
-- [Shell and PBS scripts](scripts.md) (50 scripts)
+- [Shell and PBS scripts](scripts.md) (52 scripts)
 
 ## `tools/sahyadri_manager/`
 
@@ -128,6 +128,14 @@ Generated from the docstrings of the Python modules and the header comments of t
 | Module | Summary |
 |---|---|
 | [`modify_class_output.py`](scripts/assist/modify_class_output.md) | Convert a CLASS P(k) table (k, P) to the input format of NGenIC: log10 k and log10 Delta^2(k) = log10(k^3 P / 2 pi^2). |
+
+## `scripts/post-process/h5_to_pkc/`
+
+| Module | Summary |
+|---|---|
+| [`check_convert.py`](scripts/post-process/h5_to_pkc/check_convert.md) | Independent check of h5\_to\_pkc: the HDF5 files decoded with Nbody\_Compression.py against the .pkc read with pkcreader.py. |
+| [`convert_run.py`](scripts/post-process/h5_to_pkc/convert_run.md) | Convert the particle snapshots of an old Gadget r1 run (compressed HDF5) to .pkc with h5\_to\_pkc. |
+| [`rebuild_velocities.py`](scripts/post-process/h5_to_pkc/rebuild_velocities.md) | Rebuild missing comp\_snapshot\_&lt;NNN&gt;\_subsample&lt;p&gt;\_velocities.h5 files from the raw Gadget-4 snapshot. |
 
 ## `scripts/rockstar/pkc_validation/`
 

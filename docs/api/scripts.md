@@ -678,6 +678,24 @@ pegasus set-up (tools/pegasus/env_pegasus.sh); swarm adds:
   - CONDA_BASE: Miniforge in /user1 (install_production.sh swarm)
 ```
 
+## `scripts/post-process/h5_to_pkc/build.sh`
+
+Source: [build.sh](../../scripts/post-process/h5_to_pkc/build.sh)
+
+```text
+Build h5_to_pkc against the snapcomp library source of a pkdgrav3 checkout and an existing zstd build.
+usage: build.sh [output binary]     (pawna defaults; needs g++ with C++17, HDF5 >= 1.12.3 and zlib)
+```
+
+## `scripts/post-process/h5_to_pkc/pawna_convert.pbs`
+
+Source: [pawna_convert.pbs](../../scripts/post-process/h5_to_pkc/pawna_convert.pbs)
+
+```text
+One old r1 run to .pkc on pawna: qsub -v COSMO=var_As_m2048[,SNAPS=0-100][,RUN=<other source>] pawna_convert.pbs
+The HDF5 files are only read. Repeating a job continues with the snapshots that are missing.
+```
+
 ## `scripts/post-process/job_compress_halo_outputs.pbs`
 
 Source: [job_compress_halo_outputs.pbs](../../scripts/post-process/job_compress_halo_outputs.pbs)
