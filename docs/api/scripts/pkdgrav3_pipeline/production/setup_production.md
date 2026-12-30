@@ -211,13 +211,15 @@ and dSigma8 = sigma8(P\_class at Z\_START, same k range and spline) x D(1)/D(a\_
 ## steps_plan
 
 ```python
-steps_plan(a_out, a_start, step_da)
+steps_plan(a_out, a_start, step_da, first=None)
 ```
 
 Number of pkdgrav3 steps per output interval and the cumulative step of each output.
 
 `a_out`: scale factors of the outputs; `a_start`: initial a; `step_da`: target step in a (at least one
-step per interval). Returns `(steps per interval, step number of each output)`.
+step per interval); `first`: number of steps up to the first output (default: from `step_da`). pkdgrav3 takes
+the steps of an interval equal in time, so an early start needs more of them there. Returns `(steps per interval,
+step number of each output)`.
 
 ## rockstar_mem
 

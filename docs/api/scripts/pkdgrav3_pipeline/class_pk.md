@@ -17,6 +17,8 @@ Reference for the simulation's large scales: P_IC(k) x [D(z)/D(z_start)]^2, with
 curvature + dark energy (w0, wa) WITHOUT radiation, as pkdgrav3 evolves it (setup_production.py chooses dSigma8 so
 that the ICs reproduce CLASS at z_start). CLASS at z itself includes radiation (and the baryon-CDM difference), so
 P_CLASS(z = 0) is expected to differ from the simulation by a few per cent on large scales; it is reported only.
+A cosmology with PK_MATCH_Z (production/make_backscaled_pk.py) starts from P_CLASS(PK_MATCH_Z) scaled back to z_start
+with that same growth: the z_start column is then this spectrum, and the simulation meets CLASS at PK_MATCH_Z.
 
 CLASS input: as config/transfer/class_template_As.ini (pegasus production): H0, Omega_b, Omega_m, Omega_k,
 k_pivot = 0.05/Mpc, A_s, n_s; everything else CLASS's defaults.

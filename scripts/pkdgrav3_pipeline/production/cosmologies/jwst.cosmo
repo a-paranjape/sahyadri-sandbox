@@ -1,0 +1,12 @@
+# High-redshift (JWST) runs, L50 N2048 from z = 99 to z = 4: the default cosmology, with the initial P(k) at z = 99
+# back-scaled from CLASS at z = 10 (make_backscaled_pk.py), because pkdgrav3 has no radiation in its background.
+OMEGA_M=0.3137721
+OMEGA_B=0.0493017
+OMEGA_K=0.0
+HUBBLE=0.6736
+NS=0.9649
+AS=2.098903e-09
+Z_START=99.0
+PK_MATCH_Z=10.0
+PK_FILE=jwst_pk_z99.dat
+COMMENT="Sahyadri default cosmology for JWST: flat LCDM, Om=0.3137721 Ob=0.0493017 h=0.6736 ns=0.9649 As=2.098903e-9 (CLASS P(k) at z=10 scaled back to z=99)"

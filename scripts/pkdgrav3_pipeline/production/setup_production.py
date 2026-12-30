@@ -241,15 +241,19 @@ def ic_spectrum(c):
     return k, T, s8_start, s8
 
 
-def steps_plan(a_out, a_start, step_da):
+def steps_plan(a_out, a_start, step_da, first=None):
     """Number of pkdgrav3 steps per output interval and the cumulative step of each output.
 
     ``a_out``: scale factors of the outputs; ``a_start``: initial a; ``step_da``: target step in a (at least one
-    step per interval). Returns ``(steps per interval, step number of each output)``.
+    step per interval); ``first``: number of steps up to the first output (default: from ``step_da``). pkdgrav3 takes
+    the steps of an interval equal in time, so an early start needs more of them there. Returns ``(steps per interval,
+    step number of each output)``.
     """
     nst, steps, prev, s = [], [], a_start, 0
     for a in a_out:
         n = max(1, int(round((a - prev) / step_da)))
+        if first and not nst:
+            n = first
         nst.append(n)
         s += n
         steps.append(s)
@@ -665,6 +669,8 @@ def main():
     ap.add_argument('--outputs', default=os.path.join(HERE, 'sahyadri_outputs_a.txt'))
     ap.add_argument('--step-da', type=float, default=(1 - 1 / 13.) / 2000,
                     help='top-level step size in a (default: that of the 256^3 reference run)')
+    ap.add_argument('--steps-first', type=int, default=None,
+                    help='steps from the start to the first output (default: from --step-da)')
     ap.add_argument('--soft-frac', type=float, default=1 / 60., help='softening / mean particle spacing')
     ap.add_argument('--pot-zmax', type=float, default=0.5, help='store the potential at z <= this')
     ap.add_argument('--pot-step', type=float, default=100.0, help='potential step [(km/s)^2]')
@@ -783,7 +789,7 @@ def setup_cosmo(a, cosmo):
     if np.any(np.diff(a_out) <= 0) or a_out[0] <= a_start:
         sys.exit('output scale factors must increase and start after a_start = %g' % a_start)
     z_out = [0.0 if x == 1.0 else 1.0 / x - 1.0 for x in a_out]
-    nst, steps = steps_plan(a_out, a_start, a.step_da)
+    nst, steps = steps_plan(a_out, a_start, a.step_da, a.steps_first)
     soft_box = a.soft_frac / N
     force_res = L * soft_box
     k, T, s8_start, s8 = ic_spectrum(c)
@@ -858,14 +864,14 @@ def setup_cosmo(a, cosmo):
                  + ''.join('%.16e\n' % x for x in a_out))
     write_shared(os.path.join(cdir, 'cosmology.txt'), (
         '# %s, written by setup_production.py %s from %s\n' % (cname, now, c['file']) +
-        ''.join('%s=%s\n' % (kk, c[kk]) for kk in ('OMEGA_M', 'OMEGA_B', 'OMEGA_K', 'HUBBLE', 'NS', 'AS', 'Z_START')) +
+        ''.join('%s=%s\n' % (kk, c[kk]) for kk in ('OMEGA_M', 'OMEGA_B', 'OMEGA_K', 'HUBBLE', 'NS', 'AS', 'Z_START', 'PK_MATCH_Z') if kk in c) +
         ('OMEGA_L=%.7f\n' % ol if lcdm else 'OMEGA_L=0\nOMEGA_DE=%.7f\n' % ol) + 'W0=%r\nWA=%r\n' % (w0, wa) +
         'SIGMA8_ZSTART=%.8f   # of the CLASS P(k) at Z_START\n'
         'SIGMA8_LINEAR_Z0=%.8f   # the same, scaled to z = 0 with the no-radiation growth factor (= pkdgrav3 dSigma8)\n'
         % (s8_start, s8)))
 
-    print('%s: %d outputs (z = %.3f ... 0), %d top-level steps from z = %g; softening %.6g Mpc/h (1/%g of the spacing);'
-          ' sigma8 = %.5f' % (stem, len(a_out), z_out[0], steps[-1], zstart, force_res, 1 / a.soft_frac, s8))
+    print('%s: %d outputs (z = %.3f ... %.3g), %d top-level steps from z = %g; softening %.6g Mpc/h (1/%g of the spacing);'
+          ' sigma8 = %.5f' % (stem, len(a_out), z_out[0], z_out[-1], steps[-1], zstart, force_res, 1 / a.soft_frac, s8))
     for r in reals_of(a.real):
         sdir = os.path.join(a.root, 'sims', sim, cname, 'r%d' % r)
         hdir = os.path.join(a.root, 'halos', sim, cname, 'r%d' % r)

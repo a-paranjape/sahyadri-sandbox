@@ -11,6 +11,8 @@ Reference for the simulation's large scales: P_IC(k) x [D(z)/D(z_start)]^2, with
 curvature + dark energy (w0, wa) WITHOUT radiation, as pkdgrav3 evolves it (setup_production.py chooses dSigma8 so
 that the ICs reproduce CLASS at z_start). CLASS at z itself includes radiation (and the baryon-CDM difference), so
 P_CLASS(z = 0) is expected to differ from the simulation by a few per cent on large scales; it is reported only.
+A cosmology with PK_MATCH_Z (production/make_backscaled_pk.py) starts from P_CLASS(PK_MATCH_Z) scaled back to z_start
+with that same growth: the z_start column is then this spectrum, and the simulation meets CLASS at PK_MATCH_Z.
 
 CLASS input: as config/transfer/class_template_As.ini (pegasus production): H0, Omega_b, Omega_m, Omega_k,
 k_pivot = 0.05/Mpc, A_s, n_s; everything else CLASS's defaults.
@@ -48,7 +50,7 @@ def cosmology(E, P):
     f = os.path.join(P['cosmo'], 'cosmology.txt')
     if os.path.isfile(f):
         c.update(read_kv(f))
-    for k in ('OMEGA_M', 'OMEGA_B', 'OMEGA_K', 'HUBBLE', 'NS', 'AS', 'Z_START', 'W0', 'WA'):
+    for k in ('OMEGA_M', 'OMEGA_B', 'OMEGA_K', 'HUBBLE', 'NS', 'AS', 'Z_START', 'PK_MATCH_Z', 'W0', 'WA'):
         if k not in c and E.get(k):
             c[k] = E[k]
     c.setdefault('OMEGA_K', '0')
@@ -121,6 +123,11 @@ def main():
     tclass = time.time() - t0
     a_all = 1.0 / (1.0 + np.array(zall))
     D = growth(a_all, Om, Ok, w0, wa)
+    zmatch = c.get('PK_MATCH_Z')
+    if zmatch:   # back-scaled initial conditions: see the module docstring
+        zmatch = float(zmatch)
+        Dm = growth([1.0 / (1.0 + zmatch)], Om, Ok, w0, wa)[0]
+        lin[0] = nl[0] = np.array([M.pk_lin(k, zmatch) for k in kM]) * h**3 * (D[0] / Dm)**2
     hdr = 'k[h/Mpc] then P(k,z) [(Mpc/h)^3] at z = ' + ' '.join('%.6f' % z for z in zall) + \
           ' (first: z_start; then the outputs, Rockstar snapshot 0, 1, ...)'
     np.savetxt(os.path.join(outdir, 'class_pk_lin.txt'), np.column_stack([KH, lin.T]), fmt='%.6e',
@@ -138,7 +145,7 @@ def main():
                          median_ratio=float(np.median(r)))
     meta = dict(class_input=par, z_start=zstart, redshifts=zs, growth_D=dict(z_start=float(D[0]), outputs=[float(x) for x in D[1:]]),
                 growth_note='matter + curvature + w0/wa dark energy, no radiation (as pkdgrav3); D = a at early times',
-                ic_check=icchk, seconds=round(tclass, 1), time=time.strftime('%Y-%m-%dT%H:%M:%S'))
+                ic_check=icchk, pk_match_z=zmatch or None, seconds=round(tclass, 1), time=time.strftime('%Y-%m-%dT%H:%M:%S'))
     json.dump(meta, open(meta_f + '.part', 'w'), indent=1)
     os.replace(meta_f + '.part', meta_f)
     print('CLASS P(k) at %d redshifts in %.0f s -> %s; IC table check: %s' % (len(zall), tclass, outdir, icchk))
