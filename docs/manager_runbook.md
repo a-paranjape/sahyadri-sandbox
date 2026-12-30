@@ -68,6 +68,7 @@ Removing or moving a line that has not started un-plans it; a run that started i
 |---|---|
 | 2048^3, L=200 covariance run on pawna | line `pawna workq default 2048 200 <N> <prio>`; ~170 h wall (jobs of 168 h), 700 GB node memory; checkpoints and restarts are automatic |
 | another cosmology | `cosmology` column: `default`, `var_As_m`, `var_Om_p`, `var_*`, ... (files in `cosmologies/`) |
+| high-redshift (JWST) run, z = 99 to 4, 100 outputs | set up by hand: `setup_production.py --cosmo jwst --N 2048 --L 50 --real R --outputs production/jwst_outputs_a.txt --step-da 4e-4 --steps-first 180 --keep-full-z "4 5 6 7 8 9 10 12 15 20"`, then `manager.py add` and `schedule`. Amplitude matched to CLASS at z = 10 (`make_backscaled_pk.py`). Checked 30 Dec 2026 with 128^3, L500 twins of the same seed (pawna jobs 2540248, 2540252; CIC P(k) of the full snapshots): power ratio to the z = 49 default start 0.9848 at k < 0.05 h/Mpc, expected 0.9849; near the particle grid the earlier start loses power (2.3 % at 0.13-0.25, 3.6 % at 0.25-0.37, 6 % at 0.37-0.62 of the Nyquist k, of which 1.5 % is the amplitude) |
 | several realisations | `1,3` or `1-5` in the realisation column; each is its own run |
 | smaller test (64^3-512^3) | same line with the smaller N; up to 512^3 needs no approval, larger needs it (CLAUDE.md) |
 | pegasus (IUCAA) | site `pegasus`, queue `project` (project budget, 96 h) or `regular` (user budget, 48 h) or `debug` (4 h); GPU `gpu=1 nodes=2`. Needs `amgr login` for budgets (below) |
