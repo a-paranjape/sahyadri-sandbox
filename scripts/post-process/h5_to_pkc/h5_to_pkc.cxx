@@ -80,6 +80,11 @@ struct Dataset {
     hsize_t dims[2] = {0, 1}, chunk[2] = {0, 1};
     int rank = 0;
     size_t esize = 0;
+    struct Where {
+        haddr_t addr = HADDR_UNDEF;
+        hsize_t size = 0;
+    };
+    vector<Where> where; // address of every chunk, [row chunk * columns + column]
     Dataset(const string& p, const char* name, size_t element) : path(p), esize(element) {
         file = H5Fopen(p.c_str(), H5F_ACC_RDONLY, H5P_DEFAULT);
         check(file >= 0, "cannot open " + p);
@@ -96,6 +101,16 @@ struct Dataset {
         check(H5Pget_nfilters(c) == 1 && H5Pget_filter2(c, 0, &flags, &ncd, cd, 0, nullptr, nullptr) == H5Z_FILTER_DEFLATE, p + ": not gzip-only");
         check(rank == 1 || (dims[1] == 3 && chunk[1] == 1), p + ": unexpected shape or chunks");
         H5Tclose(t), H5Pclose(c), H5Sclose(s);
+        // all chunk addresses in one pass (H5Dget_chunk_info_by_coord of HDF5 1.10 scans the whole list for every chunk)
+        where.resize((dims[0] + chunk[0] - 1) / chunk[0] * size_t(columns()));
+        auto cb = [](const hsize_t* off, unsigned mask, haddr_t addr, hsize_t size, void* self) -> int {
+            auto* q = static_cast<Dataset*>(self);
+            const size_t i = size_t(off[0] / q->chunk[0]) * size_t(q->columns()) + (q->rank == 2 ? size_t(off[1]) : 0);
+            if (mask || i >= q->where.size()) return H5_ITER_ERROR;
+            q->where[i].addr = addr, q->where[i].size = size;
+            return H5_ITER_CONT;
+        };
+        check(H5Dchunk_iter(d, H5P_DEFAULT, cb, this) >= 0, p + ": cannot list the chunks");
         fd = open(p.c_str(), O_RDONLY);
         check(fd >= 0, "cannot open " + p);
     }
@@ -139,7 +154,7 @@ static void pread_all(int fd, uint8_t* p, size_t n, off_t off, const string& pat
 }
 
 static void read_pieces(vector<Piece>& pieces, int T, size_t& bytes_read) {
-    // chunk addresses (HDF5 library: one thread), then jobs of neighbouring chunks of about 4 MB, read with one pread
+    // jobs of neighbouring chunks of about 4 MB, read with one pread
     struct Job {
         Piece* p;
         size_t c0, c1;
@@ -151,12 +166,9 @@ static void read_pieces(vector<Piece>& pieces, int T, size_t& bytes_read) {
         check(p.r1 <= ds.dims[0], ds.path + ": shorter than expected");
         for (hsize_t c = p.r0 / ds.chunk[0]; c * ds.chunk[0] < p.r1; ++c)
             for (int col = 0; col < ds.columns(); ++col) {
-                hsize_t off[2] = {c * ds.chunk[0], hsize_t(col)};
-                unsigned mask = 0;
-                Piece::Chunk k;
-                check(H5Dget_chunk_info_by_coord(ds.d, off, &mask, &k.addr, &k.size) >= 0 && k.addr != HADDR_UNDEF && k.size > 0 && mask == 0,
-                      ds.path + ": missing chunk");
-                k.row = off[0], k.col = col;
+                const auto& q = ds.where[c * size_t(ds.columns()) + size_t(col)];
+                check(q.addr != HADDR_UNDEF && q.size > 0, ds.path + ": missing chunk");
+                const Piece::Chunk k{q.addr, q.size, c * ds.chunk[0], col};
                 p.chunks.push_back(k);
                 bytes_read += k.size;
             }

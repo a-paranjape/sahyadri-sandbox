@@ -4,13 +4,15 @@
 The HDF5 files are only read. Retention as for the pkdgrav3 runs: all particles of the snapshots in --full (the outputs
 at z = 4.91 2.96 1.98 1.00 0.79 0.71 0.50 0.30 0.20 0.15 0.10 0.05 0), subsamples 1, 3 and 5 % of every other one.
 Output: <out>/snap.<NNN>.s<PP>.0.pkc, NNN = snapshot number 000..100. A snapshot whose files all exist is skipped
-(the converter gives a file its final name only after its checks passed), so an interrupted run is simply repeated.
+(the converter gives a file its final name only after its checks passed), so an interrupted run is simply repeated. Checksums: sums/<NNN>.sha256.
 
     convert_run.py --run /storage/.../sims/sahyadri/default2048/r1 [--out DIR] [--snaps 0-100] [--threads 32]
 
 Units in the files: positions Mpc/h (comoving), velocities peculiar km/s, IDs = pkdgrav3 lattice index. No potential.
 """
 import argparse
+import concurrent.futures as cf
+import hashlib
 import json
 import os
 import subprocess
@@ -26,10 +28,19 @@ KEEP = [1, 3, 5]
 def ranges(s):
     """'0-3,7' -> [0, 1, 2, 3, 7]."""
     out = []
-    for t in s.split(','):
+    for t in s.replace('+', ',').split(','):
         a, _, b = t.partition('-')
         out += range(int(a), int(b or a) + 1)
     return out
+
+
+def sha256(path):
+    """SHA-256 of a file."""
+    m = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for b in iter(lambda: f.read(16 << 20), b''):
+            m.update(b)
+    return m.hexdigest()
 
 
 def convert(a, snap):
@@ -63,7 +74,16 @@ def convert(a, snap):
            '--ob', P['OmegaBaryon'], '--info', f.name, '--threads', a.threads, '--planes', a.planes]
     rc = subprocess.run([str(c) for c in cmd]).returncode
     os.unlink(f.name)
-    return rc == 0
+    if rc:
+        return False
+    names = [f'{prefix}.s{q:02d}.0.pkc' for q in keep]
+    with cf.ThreadPoolExecutor(a.threads) as ex:
+        sums = list(ex.map(sha256, names))
+    with open(os.path.join(a.out, 'sums', f'{snap:03d}.sha256'), 'w') as f:
+        f.writelines(f'{h}  {os.path.basename(n)}\n' for h, n in zip(sums, names))
+    for n in names:
+        os.chmod(n, 0o444)
+    return True
 
 
 def main():
@@ -80,7 +100,7 @@ def main():
     a = p.parse_args()
     a.out = a.out or os.path.join(a.run, 'pkc')
     a.full = ranges(a.full)
-    os.makedirs(a.out, exist_ok=True)
+    os.makedirs(os.path.join(a.out, 'sums'), exist_ok=True)
     bad = []
     for s in ranges(a.snaps):
         t = time.time()

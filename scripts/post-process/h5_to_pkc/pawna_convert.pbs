@@ -1,0 +1,14 @@
+#!/bin/bash
+#PBS -N h5pkc
+#PBS -l select=1:ncpus=24:mem=15gb
+#PBS -l walltime=72:00:00
+#PBS -j oe
+#PBS -r n
+# One old r1 run to .pkc on pawna: qsub -v COSMO=var_As_m2048[,SNAPS=0-100][,RUN=<other source>] pawna_convert.pbs
+# The HDF5 files are only read. Repeating a job continues with the snapshots that are missing.
+B=/user/shadab/h5pkc; S=/storage/shadab/sahyadri_sims/sims/sahyadri/$COSMO/r1
+mkdir -p $B/logs
+exec > $B/logs/$COSMO.${PBS_JOBID%%.*}.log 2>&1
+echo "$COSMO $(hostname) $(date)"
+/user/shadab/anaconda3/envs/sahyadri/bin/python -u $B/v2/h5_to_pkc/convert_run.py --run ${RUN:-$S} --out $S/pkc --snaps ${SNAPS:-0-100} --threads 24 --planes 6
+echo "rc $? $(date)"
