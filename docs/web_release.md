@@ -28,7 +28,7 @@ sims/sahyadri/<cosmo>/r<N>/pkc_full/snap.<NNN>.s<pct>.0.pkc       all nine subsa
 ## 1. Data: `publish_to_sahyadri.py`
 Run on pawna (standard library only; use the anaconda python). It reads the archive
 (`/storage/shadab/sahyadri_sims`) and never changes it. Checksums are taken from the archive's
-`state/<STEM>/<cosmo>/r<N>/SHA256SUMS`, so no file is read twice (legacy r1 Gadget files have none: add `--compute-missing`).
+`state/<STEM>/<cosmo>/r<N>/SHA256SUMS`, so no file is read twice (legacy r1 runs: `SHA256SUMS` and `SHA256SUMS_trees` beside their `parquet/`; files without a checksum: `--compute-missing`).
 
 Selection options are the same for every command:
 ```
@@ -36,6 +36,7 @@ Selection options are the same for every command:
 --legacy all | COSMO,...   Gadget r1 runs (parquet only)
 --snaps 0-100              --types basic,extended,vahc,tens
 --full-snaps 82            all subsample files (100 %) of these snapshots -> pkc_full/
+--trees                    also parquet/trees/ (merger trees) of the legacy runs
 --no-parquet / --no-pkc    --work DIR (checksum cache, symlink farm; use one per batch)
 ```
 
@@ -51,6 +52,13 @@ $PY $P verify  $A                    # 4. sha256sum -c of every staged file on t
 $PY $P promote $A                    # 5. dry run of the move
 $PY $P promote $A --execute          # 6. move into the served tree (now public by URL); uses mv -n, never overwrites
 ```
+**Replacing files that are already live** (corrected tables): the same steps, with `promote --replace`, which overwrites
+the live files with the verified staged ones. Say so on the downloads page: the download scripts use `wget -c`, which appends
+to an old local file of the same name, so users must delete their old copies first.
+
+**Halo catalogs are Parquet only since 31 Dec 2026.** The r1 FITS files (rounded tree IDs, R500c shapes) were withdrawn, see
+the notice `downloads.html#fits-withdrawn`; do not publish FITS halo catalogs again.
+
 Check `plan` first: it stops on missing files unless `--allow-problems`. Use `--bwlimit KB/s` to throttle.
 Throughput measured on 19 Dec: about 110 MB/s; one covariance run (parquet 4 types + 1 % pkc) is about 465 GB, about 70 min.
 Run it in `screen`/`nohup`; a failed push can simply be repeated.

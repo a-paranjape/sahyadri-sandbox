@@ -10,7 +10,8 @@ Sahyadri web server. Standard library only. Run on pawna.
 
 Nothing is sent unless `push --execute` is given, and nothing goes live on its own: files land in a STAGING
 directory on the server (mode 700, so Apache cannot serve it), and `promote` moves them into the served tree afterwards.
-Nothing is ever deleted (no rsync --delete); the archive is only read.
+Nothing is ever deleted (no rsync --delete); the archive is only read. `promote` leaves files that are already live
+alone; with --replace it overwrites them with the staged ones (corrected tables of a released run).
 
 What is released
   legacy r1 (Gadget)   halos/sahyadri/<cosmo>/r1/parquet/out_<snap>_<type>.parquet        -> same path on the server
@@ -34,16 +35,18 @@ Selection
   --types basic,extended,vahc,tens  parquet types (those that exist are used)
   --full-snaps 82                 all subsample files (100 % of the particles) of these snapshots -> pkc_full/
   --no-parquet / --no-pkc
+  --trees                         also parquet/trees/*.parquet (consistent-trees merger trees) of the legacy runs
 
 Checksums come from the archive's state/<STEM>/<cosmo>/r<N>/SHA256SUMS where it has the file (all archived pkdgrav3
-runs), so no file is read twice. Files without one (legacy r1) are hashed only with --compute-missing (reads them
-once; cached in <work>/sums_cache.json).
+runs), and for the legacy r1 runs from SHA256SUMS and SHA256SUMS_trees beside their parquet/ directory, so no file is
+read twice. Files without one are hashed only with --compute-missing (reads them once; cached in <work>/sums_cache.json).
 ```
 
 ## Contents
 
 - [`parse_ranges`](#parse_ranges) - 
 - [`read_sums`](#read_sums) - 
+- [`legacy_sums`](#legacy_sums) - Checksums of a legacy r1 run ({archive path: sha256}) from the lists beside its parquet/ (paths relative to parquet/).
 - [`build`](#build) - -&gt; (items, problems). item = dict(src, rel (archive path), dest (path under LIVE/STAGING), size, sha256|None, run).
 - [`fill_sums`](#fill_sums) - 
 - [`write_lists`](#write_lists) - 
@@ -70,6 +73,14 @@ read_sums(path)
 ```
 
 _No docstring._
+
+## legacy_sums
+
+```python
+legacy_sums(run_rel)
+```
+
+Checksums of a legacy r1 run ({archive path: sha256}) from the lists beside its parquet/ (paths relative to parquet/).
 
 ## build
 

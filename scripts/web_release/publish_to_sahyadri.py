@@ -4,7 +4,8 @@ Sahyadri web server. Standard library only. Run on pawna.
 
 Nothing is sent unless `push --execute` is given, and nothing goes live on its own: files land in a STAGING
 directory on the server (mode 700, so Apache cannot serve it), and `promote` moves them into the served tree afterwards.
-Nothing is ever deleted (no rsync --delete); the archive is only read.
+Nothing is ever deleted (no rsync --delete); the archive is only read. `promote` leaves files that are already live
+alone; with --replace it overwrites them with the staged ones (corrected tables of a released run).
 
 What is released
   legacy r1 (Gadget)   halos/sahyadri/<cosmo>/r1/parquet/out_<snap>_<type>.parquet        -> same path on the server
@@ -28,10 +29,11 @@ Selection
   --types basic,extended,vahc,tens  parquet types (those that exist are used)
   --full-snaps 82                 all subsample files (100 % of the particles) of these snapshots -> pkc_full/
   --no-parquet / --no-pkc
+  --trees                         also parquet/trees/*.parquet (consistent-trees merger trees) of the legacy runs
 
 Checksums come from the archive's state/<STEM>/<cosmo>/r<N>/SHA256SUMS where it has the file (all archived pkdgrav3
-runs), so no file is read twice. Files without one (legacy r1) are hashed only with --compute-missing (reads them
-once; cached in <work>/sums_cache.json).
+runs), and for the legacy r1 runs from SHA256SUMS and SHA256SUMS_trees beside their parquet/ directory, so no file is
+read twice. Files without one are hashed only with --compute-missing (reads them once; cached in <work>/sums_cache.json).
 """
 import argparse
 import concurrent.futures as cf
@@ -79,6 +81,15 @@ def read_sums(path):
     return d
 
 
+def legacy_sums(run_rel):
+    """Checksums of a legacy r1 run ({archive path: sha256}) from the lists beside its parquet/ (paths relative to parquet/)."""
+    d = {}
+    for name in ('SHA256SUMS', 'SHA256SUMS_trees'):
+        for p, h in read_sums(f'{ARCHIVE}/{run_rel}/{name}').items():
+            d[f'{run_rel}/parquet/{os.path.normpath(p)}'] = h
+    return d
+
+
 def build(a):
     """-> (items, problems). item = dict(src, rel (archive path), dest (path under LIVE/STAGING), size, sha256|None, run)."""
     items, problems = [], []
@@ -100,7 +111,7 @@ def build(a):
         cache = json.load(open(cpath))
     for run in runs:
         tag = f"{run['cosmo']}/r{run['real']}"
-        sums = read_sums(run['sums']) if run['sums'] else {}
+        sums = read_sums(run['sums']) if run['sums'] else legacy_sums(os.path.dirname(run['pq']))
         if not a.no_parquet:
             for n in snaps:
                 for t in types:
@@ -113,6 +124,16 @@ def build(a):
                     items.append(dict(src=src, rel=rel, run=tag, size=os.path.getsize(src),
                                       dest=f"halos/sahyadri/{run['cosmo']}/r{run['real']}/parquet/out_{n}_{t}.parquet",
                                       sha256=sums.get(rel) or cache.get(rel)))
+        if a.trees and run['legacy']:
+            tdir = f"{ARCHIVE}/{run['pq']}/trees"
+            found = sorted(f for f in os.listdir(tdir) if f.endswith('.parquet')) if os.path.isdir(tdir) else []
+            if not found:
+                problems.append(f'{tag}: no tree files')
+            for f in found:
+                rel = f"{run['pq']}/trees/{f}"
+                items.append(dict(src=f'{ARCHIVE}/{rel}', rel=rel, run=tag, size=os.path.getsize(f'{ARCHIVE}/{rel}'),
+                                  dest=f"halos/sahyadri/{run['cosmo']}/r{run['real']}/parquet/trees/{f}",
+                                  sha256=sums.get(rel) or cache.get(rel)))
         if not a.no_pkc and not run['legacy']:
             try:
                 names = [l.strip() for l in open(f"{ARCHIVE}/{run['snapnames']}") if l.strip()]
@@ -264,10 +285,11 @@ def cmd_promote(a):
     dests = sorted(i['dest'] for i in items)
     script = ('set -e\ncd %s\n' % shlex.quote(a.staging)
               + ''.join(f'D={shlex.quote(os.path.dirname(a.live + "/" + d))}; mkdir -p "$D" && chmod 755 "$D" "$D/.." && '
-                        f'mv -n {shlex.quote(d)} {shlex.quote(a.live + "/" + d)}\n' for d in dests))
+                        f'mv {"-f" if a.replace else "-n"} {shlex.quote(d)} {shlex.quote(a.live + "/" + d)}\n' for d in dests))
     if not a.execute:
         print(script[:2000], '...' if len(script) > 2000 else '')
-        print(f'(dry run: {len(dests)} files would be moved from {a.staging} to {a.live}; mv -n never overwrites)')
+        print(f'(dry run: {len(dests)} files would be moved from {a.staging} to {a.live}; '
+              + ('--replace: live files of the same name are OVERWRITTEN)' if a.replace else 'mv -n never overwrites)'))
         return 0
     return subprocess.run(['bash', '-s'] if a.server == 'local' else ['ssh', a.server, 'bash -s'], input=script.encode()).returncode
 
@@ -304,6 +326,8 @@ def main():
     p.add_argument('--full-snaps', default='', help='snapshots whose subsamples (100 %% of the particles) are sent to pkc_full/')
     p.add_argument('--no-parquet', action='store_true')
     p.add_argument('--no-pkc', action='store_true')
+    p.add_argument('--trees', action='store_true', help='also the merger-tree parquet files of the legacy runs')
+    p.add_argument('--replace', action='store_true', help='promote: overwrite files that are already live')
     p.add_argument('--compute-missing', action='store_true')
     p.add_argument('--threads', type=int, default=4)
     p.add_argument('--work', default=os.path.expanduser('~/sahyadri_release'), help='scratch for lists, farm, cache')
