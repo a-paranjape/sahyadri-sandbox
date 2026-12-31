@@ -362,9 +362,10 @@ def resources(N):
     # 1024^3 and up: consistent-trees with CT_BOX_DIVISIONS=5 (125 tree files, halo_trees_to_catalog.pl one process
     # per file up to 20); vahc on grid 1024, 3 snapshots at a time on half a node (measured on swarm, grid 1024,
     # 3 x 10 threads: 93 GB per process, 240 GB per job; 2048^3 adds ~20 GB per process for the halos)
+    # FITS 200 GB: the 16 processes of a 2048^3 run peaked at 181 GB (PSS every 5 s, r13 FITS + Parquet, 31 Dec 2026)
     ct = (20, '32gb', '48:00:00') if N <= 1024 else (20, '128gb', '168:00:00')
     return dict(SIM=(192, '700gb', '168:00:00'), RS=(64, rsm, '96:00:00'), CT=ct,
-                PP=(96, '370gb', '72:00:00'), FITS=(16, '160gb', '24:00:00'), RS_BLOCKS=32, RS_WRITERS=64, PP_NPROC=3)
+                PP=(96, '370gb', '72:00:00'), FITS=(16, '200gb', '24:00:00'), RS_BLOCKS=32, RS_WRITERS=64, PP_NPROC=3)
 
 
 PEG_HOME = '{home}/sahyadri_pipeline'     # the account's home on pegasus (calam.shadab: /mnt/home/project/calam.shadab)
@@ -429,7 +430,7 @@ def resources_pegasus(N, queue):
     else:
         # vahc: one node (32 cores, 385 GB): grid 1024, 3 snapshots x ~10 threads (~290-340 GB at 2048^3)
         r = dict(SIM=(32, '480gb', '96:00:00', 3), RS=(32, rsm, '96:00:00'), CT=(20, '128gb', '96:00:00'),
-                 PP=(32, '360gb', '96:00:00'), FITS=(16, '160gb', '24:00:00'), RS_BLOCKS=32, RS_WRITERS=32, PP_NPROC=3)
+                 PP=(32, '360gb', '96:00:00'), FITS=(16, '200gb', '24:00:00'), RS_BLOCKS=32, RS_WRITERS=32, PP_NPROC=3)
     # Rockstar over several nodes when one node cannot hold it (RS_NODES, job_rockstar.pbs): the fewest nodes that hold
     # 1.1 x rockstar_mem (which already has a margin: 2.2 x the particle array against 1.75-1.9 x measured; the 10 %
     # covers unequal shares of the writers) at most RS_NODE_MEM each; 2048^3: 480 GB -> 2 nodes x 264 GB
@@ -461,7 +462,7 @@ def resources_swarm(N):
     else:
         sim = (64, '200gb', w, 1) if N <= 1024 else (64, '480gb', w, 2)
         # vahc 32 cores: swarm allows 310 running cores per user and two 2048^3 simulations take 256
-        r = dict(SIM=sim, RS=(32, rsm, w), CT=(20, '128gb', w), PP=(32, '400gb', w), FITS=(16, '160gb', '24:00:00'),
+        r = dict(SIM=sim, RS=(32, rsm, w), CT=(20, '128gb', w), PP=(32, '400gb', w), FITS=(16, '200gb', '24:00:00'),
                  RS_BLOCKS=32, RS_WRITERS=32, PP_NPROC=3)
     r['RS'] = r['RS'] + (1,)
     need = RS_MARGIN * int(rsm[:-2])
@@ -489,7 +490,7 @@ def resources_pride(N):
                  PP=(20, '220gb', '48:00:00'), FITS=(16, '64gb', '12:00:00'), RS_BLOCKS=16, RS_WRITERS=20, PP_NPROC=6)
     else:
         sim = (20, '230gb', w, 1) if N <= 1024 else (20, '230gb', w, 5)
-        r = dict(SIM=sim, RS=(20, rsm, w), CT=(20, '128gb', w), PP=(20, '245gb', w), FITS=(16, '160gb', w),
+        r = dict(SIM=sim, RS=(20, rsm, w), CT=(20, '128gb', w), PP=(20, '245gb', w), FITS=(16, '200gb', w),
                  RS_BLOCKS=32, RS_WRITERS=20, PP_NPROC=2)
     r['RS'] = r['RS'] + (1,)
     need = RS_MARGIN * int(rsm[:-2])

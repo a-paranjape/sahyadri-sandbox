@@ -1102,7 +1102,7 @@ Nodes: pawna 192 cores / 755 GB (`/var/tmp` 1.5 TB SSD, shared with the simulati
 | rockstar | 1 node, 64 cores, 480 GB, 96 h | 2 nodes × 32 cores, 264 GB, 72 h | 2 × 32 cores, 264 GB, 48 h |
 | ctrees | 20 cores, 128 GB, 168 h | 20, 128 GB, 72 h | 20, 128 GB, 48 h |
 | vahc | 96 cores, 370 GB, 72 h | 32, 400 GB, 72 h | 32, 360 GB, 48 h (one automatic retry at the wall) |
-| fits | 16 cores, 160 GB, 24 h | same | same |
+| fits | 16 cores, 200 GB, 24 h (measured peak 181 GB PSS) | same | same |
 | parquet | 8 cores, 24 GB, 12 h | same | same |
 | verify | 32 cores, 16 GB, 12 h | 32, 16 GB, 6 h | 32, 16 GB, 6 h |
 | archive | 2 cores, 8 GB, 72 h (pawna) | pulled by pawna | pulled by pawna |
@@ -1224,7 +1224,7 @@ Both share swarm's Lustre `/user1` (read-only for anything of swarm's). The pawn
 | rockstar | 20 writers per node, nodes from the Rockstar memory estimate (≤ 240 GB each) | (not installed) |
 | ctrees | 20 cores, 128 GB | – |
 | vahc | 20 cores, 245 GB, 2 snapshots at a time (measured peak 238.9 GB PSS, grid 1024) | – |
-| fits | 16 cores, 160 GB, 24 h | – |
+| fits | 16 cores, 200 GB, 72 h | – |
 
 **leap `SIM_SELECT`.** PBS cannot leave a node out, so a multi-node simulation names its nodes: the first `SIM_NODES` of
 `LEAP_FABRIC_NODES` (compute-4-2, 4-4, 4-5, 4-6, 4-8, 4-9, 4-11, 4-12: an active hfi1 port on 22 Nov; 4-3 has its port
