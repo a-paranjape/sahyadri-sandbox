@@ -257,7 +257,7 @@ and r5's simulation hung for 29 h. None of it was visible on the page.
 
 ### Email and notifications (from a Mac)
 
-pawna cannot deliver mail, so a Mac asks the manager every 10 minutes over ssh and sends the message itself:
+pawna cannot deliver mail, so a Mac asks the manager every 30 minutes (`every_s` in its `config.json`) over ssh and sends the message itself:
 `mac_alerts.py` (launchd job `local.sahyadri-alerts`; macOS notification, and email through the Mail app).
 
 ```bash
@@ -270,8 +270,8 @@ pawna cannot deliver mail, so a Mac asks the manager every 10 minutes over ssh a
 in `df`), PBS or the manager not answering. The Mac adds "pawna does not answer". One message when a problem starts, one
 when it clears (two checks without it); a single bad node, and a manager or pawna that does not answer, must be seen
 twice. The texts hold only run and node names, job numbers and disk figures. Limits: nothing is sent while the Mac
-sleeps or is offline; the node check runs every `node_probe_min` minutes (10 on pawna since 2 Jan 2027, for these
-alerts). The address is only in `~/.sahyadri_alerts/config.json` on the Mac. After changing `mac_alerts.py`, install it
+sleeps or is offline; the node check on pawna runs every `node_probe_min` (30) minutes, so a problem can take up to an hour to be
+reported. The address is only in `~/.sahyadri_alerts/config.json` on the Mac. After changing `mac_alerts.py`, install it
 again (launchd runs the copy in `~/.sahyadri_alerts`). Tests: `test_alerts.py`.
 
 ## Restarts after a crash (rewinds)

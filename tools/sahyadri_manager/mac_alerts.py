@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Alerts of the run manager on this Mac: notification and email (Mail app).
 
-Every 10 minutes (launchd) it asks the manager over ssh (``manager.py alerts`` on pawna, read only) for its current
+Every 30 minutes (launchd) it asks the manager over ssh (``manager.py alerts`` on pawna, read only) for its current
 problems: nodes that do not answer (/user stuck), failed or hung jobs, low disk space, the manager itself. A new problem
 or one that has cleared gives one notification and one email (all changes of a check in one message). If pawna does not
 answer while this Mac is online, that is reported too; if the Mac is offline, nothing is done until the next check.
@@ -28,7 +28,7 @@ HOME = os.path.expanduser('~/.sahyadri_alerts')
 LABEL = 'local.sahyadri-alerts'
 PLIST = os.path.expanduser('~/Library/LaunchAgents/%s.plist' % LABEL)
 LOG = os.path.expanduser('~/Library/Logs/sahyadri-alerts.log')
-DEFAULTS = dict(host='pawna', every_s=600, to='',
+DEFAULTS = dict(host='pawna', every_s=1800, to='',
                 cmd='python3 /user/shadab/sahyadri_prod/sahyadri-sandbox/tools/sahyadri_manager/manager.py alerts')
 MAIL = '''on run argv
   tell application "Mail"

@@ -7,7 +7,7 @@ Source: [mac_alerts.py](../../../../tools/sahyadri_manager/mac_alerts.py)
 ```text
 Alerts of the run manager on this Mac: notification and email (Mail app).
 
-Every 10 minutes (launchd) it asks the manager over ssh (``manager.py alerts`` on pawna, read only) for its current
+Every 30 minutes (launchd) it asks the manager over ssh (``manager.py alerts`` on pawna, read only) for its current
 problems: nodes that do not answer (/user stuck), failed or hung jobs, low disk space, the manager itself. A new problem
 or one that has cleared gives one notification and one email (all changes of a check in one message). If pawna does not
 answer while this Mac is online, that is reported too; if the Mac is offline, nothing is done until the next check.
