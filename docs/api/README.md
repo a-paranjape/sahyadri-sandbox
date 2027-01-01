@@ -10,7 +10,9 @@ Generated from the docstrings of the Python modules and the header comments of t
 
 | Module | Summary |
 |---|---|
+| [`mac_alerts.py`](tools/sahyadri_manager/mac_alerts.md) | Alerts of the run manager on this Mac: notification and email (Mail app). |
 | [`manager.py`](tools/sahyadri_manager/manager.md) | sahyadri\_manager: runs the Sahyadri pipeline for many runs from the pawna head node, with a web page. |
+| [`test_alerts.py`](tools/sahyadri_manager/test_alerts.md) | Tests of the alerts: `manager.alert_items` (what is a problem) and `mac_alerts.update` (when to send). |
 
 ## `tools/`
 
