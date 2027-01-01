@@ -185,3 +185,6 @@ tens in the row order of basic; halo ids unique. Trees: the 10 408 241 tree ids 
 **Switch (decision of the user):** `HALO_FORMAT=parquet` added to the `run.conf` (and `run.post_*.conf`) of every run that had no such line and had
 not reached the fits stage; the old files are `*.bak_20270101_parquet`. pawna r14, r15; pegasus r2, r11, r50-r69; swarajit-pegasus r40, r41; swarm
 r70, r81-r83; swarajit-swarm r70, r71; leap r100. These runs have no stage `parquet` and no FITS. Finished runs keep what they have.
+
+**Names shown:** for these runs the manager page, `manager.py status` and the PBS job name call the stage `parquet`; no FITS stage is shown. Inside
+the pipeline it is still the stage `fits` (`job_fits.pbs`, `fits_done`, `logs/fits.*`, `--stages fits`).

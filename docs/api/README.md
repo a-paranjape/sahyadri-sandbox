@@ -16,6 +16,7 @@ Generated from the docstrings of the Python modules and the header comments of t
 
 | Module | Summary |
 |---|---|
+| [`fastpm_release.py`](tools/fastpm_release.md) | Move the products of a finished FastPM 2048^3 run into the Sahyadri archive layout. |
 | [`gen_api_docs.py`](tools/gen_api_docs.md) | Generate the API reference in `docs/api/` from the docstrings of the repository's Python code and the header comments of its shell and PBS scripts. |
 
 ## `scripts/pkdgrav3_pipeline/`

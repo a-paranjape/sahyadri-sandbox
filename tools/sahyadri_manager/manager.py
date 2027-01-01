@@ -236,6 +236,15 @@ def post_of(E):
     if E.get('DPROF', '0') == '1':
         out.insert(out.index('vahc') + 1, 'dprof')
     return out
+
+
+def stage_names(E):
+    """Names shown (page, ``manager.py status``) instead of the internal stage names: the fits stage of a run with
+    HALO_FORMAT=parquet writes only Parquet and is called ``parquet``, with ``both`` ``fits + parquet``. Display only:
+    job script, events, logs, ``submit_pipeline.sh`` and ``postprocess`` keep the name ``fits``."""
+    return {'parquet': {'fits': 'parquet'}, 'both': {'fits': 'fits + parquet'}}.get(retention.halo_format(E), {})
+
+
 LOCAL = 'pawna'
 SSH_OPTS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=30', '-o', 'ServerAliveInterval=30',
             '-o', 'ControlMaster=auto', '-o', 'ControlPersist=600']
@@ -4304,7 +4313,8 @@ class Manager:
             pl = run.plan
             a_est, a_pend = self.archive_pending(run, D)
             runs.append(dict(
-                name=run.name, conf=run.conf, site=run.site, remote_conf=run.E.get('REMOTE_CONF'), phase=run.phase(D), paused=run.ms.get('paused'), failed=run.ms.get('failed'), busy=run.busy,
+                name=run.name, conf=run.conf, site=run.site, remote_conf=run.E.get('REMOTE_CONF'), phase=stage_names(run.E).get(run.phase(D), run.phase(D)),
+                stage_names=stage_names(run.E), paused=run.ms.get('paused'), failed=run.ms.get('failed'), busy=run.busy,
                 err=run.err, n_out=D['n_out'], ready=D['ready'], rs_done=D['rs_done'], archived_upto=D['archb'], sim_done=D['sim_done'],
                 sim=D['sim_info'], jobs=self.jobs_view(run, D), active=D['active'],
                 verify=self.verify_summary(run, D), archive=D['archive'], fits=D['fits'],
@@ -4689,14 +4699,15 @@ def status(all_runs=False):
             continue
         sm = r.get('sim') or {}
         f = r.get('failed')
+        names = r.get('stage_names') or {}
         print('%-17s %-46s %-18s step %s/%s%s%s' % (r['site'], r['name'].split(':')[-1].replace('Sahyadri_', ''), r['phase'],
               int(sm.get('step') or 0), sm.get('nsteps') or '-', '  PAUSED' if r.get('paused') else '',
-              '  FAILED %s' % f.get('stage') if f else ''))
+              '  FAILED %s' % names.get(f.get('stage'), f.get('stage')) if f else ''))
     print()
     for r in s['runs']:
         f = r.get('failed')
         if f:
-            print('FAILED %s: stage %s job %s rc %s %s' % (r['name'], f.get('stage'), f.get('job'), f.get('rc'),
+            print('FAILED %s: stage %s job %s rc %s %s' % (r['name'], (r.get('stage_names') or {}).get(f.get('stage'), f.get('stage')), f.get('job'), f.get('rc'),
                                                         (f.get('msg') or f.get('log') or '')[:200]))
         if r.get('err'):
             print('ERROR  %s: %s' % (r['name'], str(r['err'])[:200]))

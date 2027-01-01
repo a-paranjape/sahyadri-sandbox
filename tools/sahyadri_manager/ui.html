@@ -99,6 +99,12 @@ section[data-tab] { display: none; } section[data-tab].on { display: block; }
 <div id="toast"></div>
 <script>
 const STAGES = ['sim','rockstar','ctrees','vahc','fits','parquet','verify','archive'];
+// shown name of a stage: with HALO_FORMAT=parquet the fits stage writes only Parquet and is shown as parquet, with both as
+// "fits + parquet" (r.stage_names, manager.py stage_names); those runs have no separate stage parquet, so no second tile
+const stName = (r,s) => (r.stage_names||{})[s] || s;
+const stagesOf = r => (r.stage_names||{}).fits ? STAGES.filter(s=>s!=='parquet') : STAGES;
+// rows of the verify table: check "fits" = the stage that writes the tables, "parquet" = the Parquet files
+const ckName = (r,k) => stName(r,'fits')==='parquet' ? ({fits:'parquet stage', parquet:'parquet files'}[k]||k) : k;
 let S = null, openDetails = new Set();
 function h(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function hum(b){ if(b==null) return '?'; const u=['B','KB','MB','GB','TB','PB']; let i=0; while(b>=1024&&i<u.length-1){b/=1024;i++;} return b.toFixed(i?1:0)+' '+u[i]; }
@@ -154,21 +160,21 @@ function renderRun(r, idx){
   if(sim){ const f=sim.nsteps? Math.min(1, sim.step/sim.nsteps):0;
     simline=`<div class="row small"><span>simulation step ${sim.step|0}${sim.nsteps?' / '+sim.nsteps:''}, z = ${sim.z.toFixed(3)}</span><div class="bar" style="width:220px"><div style="width:${(100*f).toFixed(1)}%"></div></div>
       <span class="muted">${sim.rate && f<1? (sim.rate*3600).toFixed(0)+' steps/h, done ~'+when(sim.eta)+' · ' : ''}log ${ago(sim.log_mtime)}</span></div>`; }
-  const st=STAGES.map(s=>{const i=stageInfo(r,s); return `<div class="stage ${i.cls}"><b>${s}</b>${i.txt}</div>`;}).join('');
+  const st=stagesOf(r).map(s=>{const i=stageInfo(r,s); return `<div class="stage ${i.cls}"><b>${h(stName(r,s))}</b>${i.txt}</div>`;}).join('');
   const clean = r.purged ? `<div class="stage st-ok"><b>cleanup</b>purged</div>` : (r.trash ? `<div class="stage st-run"><b>cleanup</b>in trash</div>` : `<div class="stage"><b>cleanup</b><span class="muted">—</span></div>`);
   let fail='';
   if(r.failed){ const f=r.failed;
-    fail=`<div class="fail"><b>${h(f.stage)} ${f.job?('job '+h(f.job)):''} failed</b> ${f.rc!=null?'(exit '+h(f.rc)+')':''} ${h(f.msg||'')}
+    fail=`<div class="fail"><b>${h(stName(r,f.stage))} ${f.job?('job '+h(f.job)):''} failed</b> ${f.rc!=null?'(exit '+h(f.rc)+')':''} ${h(f.msg||'')}
       ${f.first!=null?` · snapshots ${f.first}-${f.last}`:''} · ${when(f.t)}
       <div class="row" style="margin-top:6px">${f.log?`<button onclick="showLog('${h(f.log)}','${id}flog')">Show log</button>`:''}
-      ${f.stage!=='sim'&&f.stage!=='manager'?`<button class="primary" onclick="act({run:'${h(r.name)}',action:'retry'})">Retry ${h(f.stage)}</button>`:''}
+      ${f.stage!=='sim'&&f.stage!=='manager'?`<button class="primary" onclick="act({run:'${h(r.name)}',action:'retry'})">Retry ${h(stName(r,f.stage))}</button>`:''}
       <button onclick="act({run:'${h(r.name)}',action:'ack'})">Acknowledge (no resubmission)</button></div><pre id="${id}flog" style="display:none"></pre></div>`; }
   const active=r.active.length? `<table><tr><th>job</th><th>stage</th><th>status</th><th>node</th><th>snapshots</th><th>submitted</th><th></th></tr>`+
-     r.active.map(j=>`<tr><td>${h(j.job)}</td><td>${h(j.stage)}</td><td>${h(j.status)}</td><td>${h(j.node||j.host||'')}</td><td>${j.first!=null?j.first+'-'+j.last:''}</td><td>${ago(j.submitted||j.start)}</td>
+     r.active.map(j=>`<tr><td>${h(j.job)}</td><td>${h(stName(r,j.stage))}</td><td>${h(j.status)}</td><td>${h(j.node||j.host||'')}</td><td>${j.first!=null?j.first+'-'+j.last:''}</td><td>${ago(j.submitted||j.start)}</td>
      <td>${j.log?`<button onclick="showLog('${h(j.log)}','${id}alog')">log</button>`:''}</td></tr>`).join('')+`</table><pre id="${id}alog" style="display:none"></pre>` : '<span class="muted small">no jobs queued or running</span>';
   let ver='<span class="muted small">not run yet</span>';
   if(r.verify){ ver=`<div class="small">${r.verify.ok?'<span class="badge b-ok">passed</span>':'<span class="badge b-bad">failed</span>'} ${h(r.verify.time)}</div><table>`+
-     Object.entries(r.verify.checks).map(([k,c])=>`<tr><td>${h(k)}</td><td>${c.ok?'<span class="badge b-ok">ok</span>':'<span class="badge b-bad">fail</span>'}</td><td class="small">${h(c.errors.join('; '))}${c.warnings.length?' <span class="muted">warnings: '+h(c.warnings.join('; '))+'</span>':''}</td></tr>`).join('')+'</table>'; }
+     Object.entries(r.verify.checks).map(([k,c])=>`<tr><td>${h(ckName(r,k))}</td><td>${c.ok?'<span class="badge b-ok">ok</span>':'<span class="badge b-bad">fail</span>'}</td><td class="small">${h(c.errors.join('; '))}${c.warnings.length?' <span class="muted">warnings: '+h(c.warnings.join('; '))+'</span>':''}</td></tr>`).join('')+'</table>'; }
   const keep=r.keep;
   const keepTxt = `full: ${keep.full.map(x=>x[0]+' (z='+(+x[1]).toFixed(2)+')').join(', ')} · ${keep.pct}% of the others · tables ${h(keep.tables.join(','))}`;
   let arch='<span class="muted small">not archived</span>';
@@ -189,13 +195,13 @@ function renderRun(r, idx){
      <button onclick="act({run:'${h(r.name)}',action:'reload_conf'})" title="read run.conf again">Reload config</button>
      <button class="danger" onclick="delRun('${h(r.name)}')" title="remove from the manager and delete its scratch data; the archive is not touched">Delete run…</button>
      ${r.sim_done && !['archived','in trash','purged'].includes(r.phase) ? `<span class="muted small">post-processing:</span>
-       <button onclick="postproc('${h(r.name)}','vpot')" title="halo potentials (.vpot), FITS again, verify; only if vahc ran with PP_POT=0">vpot</button>
+       <button onclick="postproc('${h(r.name)}','vpot')" title="halo potentials (.vpot), halo tables again, verify; only if vahc ran with PP_POT=0">vpot</button>
        <button onclick="postproc('${h(r.name)}','xcorr')" title="halo-halo potential cross-correlation at every output with .vpot, then verify">xcorr</button>
        <button onclick="postproc('${h(r.name)}','vprof')" title="stacked volume-weighted potential profiles around halos (xcorr mass bins), then verify">vprof</button>
        <button onclick="postproc('${h(r.name)}','dprof')" title="individual halo density profiles (density, mass, velocity dispersions, anisotropy, shapes, NFW and cored fits; SIDM twin ratios), then verify">dprof</button>
-       <button onclick="postproc('${h(r.name)}','parquet')" title="the Parquet copy again, then verify (PARQUET=1 runs): for a verify that failed on the order of the fits and parquet stages">parquet</button>
-       <button onclick="postproc('${h(r.name)}','all')" title="vpot, fits, xcorr, vprof, verify">all</button>` : ''}`;
-  const evs=r.events.slice().reverse().map(e=>`<tr><td class="muted">${when(e.t)}</td><td>${h(e.stage)}</td><td>${h(e.job)}</td><td>${h(e.ev)}</td><td class="small">${h(Object.entries(e.info).map(([k,v])=>k+'='+v).join(' '))}</td></tr>`).join('');
+       ${(r.stage_names||{}).fits ? '' : `<button onclick="postproc('${h(r.name)}','parquet')" title="the Parquet copy again, then verify (PARQUET=1 runs): for a verify that failed on the order of the fits and parquet stages">parquet</button>`}
+       <button onclick="postproc('${h(r.name)}','all')" title="vpot, halo tables, xcorr, vprof, verify">all</button>` : ''}`;
+  const evs=r.events.slice().reverse().map(e=>`<tr><td class="muted">${when(e.t)}</td><td>${h(stName(r,e.stage))}</td><td>${h(e.job)}</td><td>${h(e.ev)}</td><td class="small">${h(Object.entries(e.info).map(([k,v])=>k+'='+v).join(' '))}</td></tr>`).join('');
   const acts=(r.actions||[]).slice().reverse().map(a=>`<tr><td class="muted">${when(a[0])}</td><td>${h(a[1])}</td></tr>`).join('');
   const D=(k,title,body)=>`<details data-k="${id+k}" ${openDetails.has(id+k)?'open':''}><summary>${title}</summary>${body}</details>`;
   return `<div class="card">

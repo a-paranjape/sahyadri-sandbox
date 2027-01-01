@@ -77,6 +77,7 @@ Runs on another site (cfg sites.<name>: pegasus, swarm; run.conf written there b
 
 - [`mem_gb`](#mem_gb) - PBS memory `700gb` / `792078740kb` / `1tb` -&gt; GB (float); 0 if not understood.
 - [`post_of`](#post_of) - Post-processing stages of a run, in order: with PARQUET=1 in run.conf, stage parquet (Parquet copy of the FITS, archived and verified with them) between fits and verify. Not with HALO\_FORMAT=both|parquet: the fits stage then writes the Parquet files in the same pass (compress\_halo\_outputs.py --format), there is no copy to make. With DPROF=1, stage dprof (individual halo profiles, job\_dprof.pbs) after vahc.
+- [`stage_names`](#stage_names) - Names shown (page, `manager.py status`) instead of the internal stage names: the fits stage of a run with HALO\_FORMAT=parquet writes only Parquet and is called `parquet`, with `both` `fits + parquet`. Display only: job script, events, logs, `submit_pipeline.sh` and `postprocess` keep the name `fits`.
 - [`scratch_estimate`](#scratch_estimate) - Bytes a run will occupy in SCRATCH at most (before its deletion is approved): every snapshot in full (10.5 B/particle measured with the potential at z &lt;= 0.5: 128^3 and 512^3 runs), SIM\_KEEPCHK checkpoints (SIM\_CHK\_BPP: 48 B/particle, 36 with integer positions), halo catalogues/trees/FITS (~0.5 of the snapshots at 64^3, a small fraction at large N; 0.15 used), plus 10 %.
 - [`archive_estimate`](#archive_estimate) - Bytes a run's archive will hold (retention plan): full snapshots 10.5 B/particle each, the other outputs at the subsample fractions of that, halo catalogues + trees as FITS 106 B/particle and as Parquet 88 B/particle more (HALO\_FORMAT=parquet: the Parquet only, no FITS), 48 B/particle with the checkpoint. Calibrated on today's 512^3 archives (L200/L500/L1000: estimate 55.5 / 54 / 52 GB, archived 53.0 / 54.1 / 48.9 GB; halo products from L200, the largest).
 - [`now`](#now) - Current time in seconds since the epoch (`time.time`; one place to patch in tests).
@@ -148,6 +149,16 @@ Post-processing stages of a run, in order: with PARQUET=1 in run.conf, stage par
 archived and verified with them) between fits and verify. Not with HALO\_FORMAT=both|parquet: the fits stage then
 writes the Parquet files in the same pass (compress\_halo\_outputs.py --format), there is no copy to make. With
 DPROF=1, stage dprof (individual halo profiles, job\_dprof.pbs) after vahc.
+
+## stage_names
+
+```python
+stage_names(E)
+```
+
+Names shown (page, `manager.py status`) instead of the internal stage names: the fits stage of a run with
+HALO\_FORMAT=parquet writes only Parquet and is called `parquet`, with `both` `fits + parquet`. Display only:
+job script, events, logs, `submit_pipeline.sh` and `postprocess` keep the name `fits`.
 
 ## scratch_estimate
 

@@ -101,6 +101,7 @@ for st in sim rockstar ctrees vahc vpot dprof fits parquet xcorr ximult vprof ve
   [ "$st" = sim ] && [ -n "$RESTART" ] && V="$V,RESTART=$RESTART"
   RR=(); [ "$st" = sim ] && RR=(-r n)   # not rerunnable: after a node failure PBS must not start it again by itself
   N="${st}_$REAL"
+  [ "$st" = fits ] && [ "${HALO_FORMAT:-fits}" = parquet ] && N="parquet_$REAL"   # job name only: this stage writes no FITS then
   if [ "$st" = rockstar ] && [ -n "$RSSNAPS" ]; then V="$V,RS_SNAP_FIRST=${RSSNAPS%-*},RS_SNAP_LAST=${RSSNAPS#*-}"; N="rs${RSSNAPS%-*}_$REAL"; fi
   # shellcheck disable=SC2206
   RL=(-l ${R// -l / -l })      # "select=... -l place=..." -> two -l options
