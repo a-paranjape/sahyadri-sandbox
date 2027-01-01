@@ -170,3 +170,18 @@ Tests: `python3 scripts/post-process/test_consumers_parquet.py` (8 tests, ~20 s)
 Parquet tables, the FITS tables and the ASCII is the same; `compare_vpot.read` and its command line give the same result from Parquet and
 FITS; vprof's `read_halos` returns the same id, pid, positions, radius and mass from the hlist, the Parquet and the FITS basic table;
 `convert_parquet` equals the pipeline's tables. Writing them found one bug of the port (`compare_vpot` indexed the table as an array).
+
+## 9. Pilot result and switch of all pending runs (1 Jan 2027)
+
+**Pilot, pawna r13 (2048^3, `both`, job 2540172):** 407 files in each format, 17 616 s to write, 42 286 s with the check; 1819 checks against
+the ASCII, 0 failures, all 125 tree tiles (1 063 409 318 rows) included. Peak memory 181 GB (PSS). `verify`: `halos`, `fits` and `parquet` pass.
+Size: Parquet 513 GB, FITS 640 GB (20 % smaller).
+
+**Second check without pipeline code** (pandas on the consistent-trees ASCII, `fitsio` on the FITS, `pyarrow` on the Parquet; job 2540306):
+snapshots 8, 60, 97: all 83 catalogue columns equal the ASCII, and basic, extended, vahc and tens equal the FITS bit for bit, every row; vahc and
+tens in the row order of basic; halo ids unique. Trees: the 10 408 241 tree ids equal `locations.dat`, the lengths add up to the number of rows,
+300 random trees equal the ASCII in all 60 columns.
+
+**Switch (decision of the user):** `HALO_FORMAT=parquet` added to the `run.conf` (and `run.post_*.conf`) of every run that had no such line and had
+not reached the fits stage; the old files are `*.bak_20270101_parquet`. pawna r14, r15; pegasus r2, r11, r50-r69; swarajit-pegasus r40, r41; swarm
+r70, r81-r83; swarajit-swarm r70, r71; leap r100. These runs have no stage `parquet` and no FITS. Finished runs keep what they have.
