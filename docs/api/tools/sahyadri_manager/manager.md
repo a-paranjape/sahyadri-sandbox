@@ -17,6 +17,7 @@ sahyadri_manager: runs the Sahyadri pipeline for many runs from the pawna head n
                                    archive is never touched, only shown
   manager.py list                  registered runs
   manager.py status [--all]        one line per unfinished run, then failures, plan errors and unreadable budgets
+  manager.py alerts                current problems as JSON (read by mac_alerts.py, which notifies and sends email)
   manager.py retry|ack|pause|resume <[site:]stem/rN>   the page's buttons: resubmit the failed stage / acknowledge the
                                    failure without resubmitting / pause or resume the automation
   manager.py postprocess <run> vpot|xcorr|vprof|dprof|parquet|all   optional products (before the archive only)
@@ -129,6 +130,8 @@ Runs on another site (cfg sites.<name>: pegasus, swarm; run.conf written there b
 - [`call`](#call) - Send an action to the running manager (its socket), as the page does.
 - [`state`](#state) - The page's state (`/api/state`) of the running manager, as a dict.
 - [`status`](#status) - Print one line per run that is not finished (`manager.py status`; `--all`: every run), then the failed ones with their reason, the plan lines in error and the budgets that cannot be read.
+- [`alert_items`](#alert_items) - Problems worth a message, from the page's state `s` (`manager.py alerts`; no side effects).
+- [`alerts`](#alerts) - Print `{"t", "alerts"}` as JSON (`manager.py alerts`); a manager that does not answer is itself an alert.
 - [`main`](#main) - Command line: `serve`, `add <conf>` / `add site:/conf`, and the CLI actions (see the module docstring for the full list).
 
 ## mem_gb
@@ -1894,6 +1897,26 @@ status(all_runs=False)
 
 Print one line per run that is not finished (`manager.py status`; `--all`: every run), then the failed ones
 with their reason, the plan lines in error and the budgets that cannot be read.
+
+## alert_items
+
+```python
+alert_items(s, cfg, t=None)
+```
+
+Problems worth a message, from the page's state `s` (`manager.py alerts`; no side effects).
+
+Returns dicts with `key` (stays the same while the problem lasts) and `text` (only run and node names, job
+numbers and disk figures: it is sent by email). `confirm`: report it only when it is seen twice in a row;
+`keep`: does not start an alert, only keeps an open one (free space just above the limit).
+
+## alerts
+
+```python
+alerts()
+```
+
+Print `{"t", "alerts"}` as JSON (`manager.py alerts`); a manager that does not answer is itself an alert.
 
 ## main
 

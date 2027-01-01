@@ -11,6 +11,7 @@
                                    archive is never touched, only shown
   manager.py list                  registered runs
   manager.py status [--all]        one line per unfinished run, then failures, plan errors and unreadable budgets
+  manager.py alerts                current problems as JSON (read by mac_alerts.py, which notifies and sends email)
   manager.py retry|ack|pause|resume <[site:]stem/rN>   the page's buttons: resubmit the failed stage / acknowledge the
                                    failure without resubmitting / pause or resume the automation
   manager.py postprocess <run> vpot|xcorr|vprof|dprof|parquet|all   optional products (before the archive only)
@@ -115,6 +116,8 @@ DEFAULT_CFG = dict(runs=[], heartbeat_s=1800, max_rockstar=1, lost_grace_s=180, 
                    # on a node by an earlier job (stage_leftover)
                    sim_stall_s=7200, sim_stall_steps=5, drain_stall_s=10800, swap_alert_gb=16, swap_alert_mb_s=1.0,
                    swap_alert_avail_gb=2,
+                   # `manager.py alerts`: free space (TB as in df) of this host's file systems below which to warn
+                   alert_free_tb=[15, 5],
                    local_codes='/user/shadab/sahyadri_prod/codes',
                    # planned runs: set up, registered and scheduled by the manager; queues: which PBS queues take
                    # jobs (open | drain | closed) and their own limits. Both in the manager's directory (edited there,
@@ -4720,6 +4723,69 @@ def status(all_runs=False):
     return 0
 
 
+ALERT_TEXT = dict(sim_stalled='the simulation has not progressed (hung?)',
+                  drain_stalled='finished outputs are not being copied off the node',
+                  drain_direct='node disk full: snapshots are written straight to the shared disk',
+                  swap='the node of the simulation is short of memory')
+
+
+def alert_items(s, cfg, t=None):
+    """Problems worth a message, from the page's state ``s`` (``manager.py alerts``; no side effects).
+
+    Returns dicts with ``key`` (stays the same while the problem lasts) and ``text`` (only run and node names, job
+    numbers and disk figures: it is sent by email). ``confirm``: report it only when it is seen twice in a row;
+    ``keep``: does not start an alert, only keeps an open one (free space just above the limit).
+    """
+    t, out = t or now(), []
+
+    def add(key, text, **k):
+        """Append one problem."""
+        out.append(dict(key=key, text=text, **k))
+    if 'runs' not in s:
+        add('manager', 'the run manager is still starting (no state yet)', confirm=True)
+        return out
+    age = t - s['t']
+    if age > 2.5 * float(s.get('heartbeat_s') or 1800):
+        add('manager', 'the run manager is stuck: its state is %.1f h old' % (age / 3600))
+    if s.get('qok') is False:
+        add('pbs', 'PBS on %s does not answer' % s.get('host', 'pawna'), confirm=True)
+    bad = [n for n in s.get('nodes', []) if n.get('status') in ('bad', 'down')]
+    for n in bad:
+        add('node:' + n['host'], 'node %s is %s%s' % (n['host'], 'down' if n['status'] == 'down' else 'not healthy or does not answer',
+            ' (%d nodes at once: /user or /storage may be stuck)' % len(bad) if len(bad) > 1 else ''), confirm=len(bad) < 2)
+    lim = sorted(cfg.get('alert_free_tb') or [], reverse=True)
+    for d, v in s.get('disk', {}).items():
+        if v.get('site') or not v.get('total'):
+            continue
+        fs, free = '/' + d.strip('/').split('/')[0], v['free'] / 2.0 ** 40
+        for x in lim:
+            if free < 1.1 * x:
+                add('disk:%s:%g' % (fs, x), '%s has %.1f TB free (limit %g TB)' % (fs, free, x), keep=free >= x)
+    for r in s['runs']:
+        nm = r['name'].replace('Sahyadri_', '')
+        f = r.get('failed')
+        if f and not f.get('maint') and not f.get('auto_retry'):
+            st = f.get('stage')
+            add('failed:%s:%s' % (r['name'], f.get('job') or st), '%s: stage %s failed%s' % (
+                nm, (r.get('stage_names') or {}).get(st, st), ' (job %s)' % short(str(f['job'])) if f.get('job') else ''))
+        if r.get('err'):
+            add('error:' + r['name'], '%s: the manager cannot process this run' % nm, confirm=True)
+        for k in r.get('alerts') or {}:
+            if k in ALERT_TEXT:
+                add('%s:%s' % (k, r['name']), '%s: %s' % (nm, ALERT_TEXT[k]))
+    return out
+
+
+def alerts():
+    """Print ``{"t", "alerts"}`` as JSON (``manager.py alerts``); a manager that does not answer is itself an alert."""
+    try:
+        items = alert_items(state(), load_cfg())
+    except Exception as e:  # noqa: BLE001
+        items = [dict(key='manager', text='the run manager does not answer (%s)' % type(e).__name__, confirm=True)]
+    print(json.dumps(dict(t=now(), alerts=items)))
+    return 0
+
+
 def main():
     """Command line: ``serve``, ``add <conf>`` / ``add site:/conf``, and the CLI actions (see the module
     docstring for the full list).
@@ -4806,6 +4872,8 @@ def main():
         a = dict(action='set_limits')
         a.update(kv.split('=', 1) for kv in sys.argv[2:])
         sys.exit(call(a))
+    elif cmd == 'alerts':
+        sys.exit(alerts())
     elif cmd == 'status':
         sys.exit(status('--all' in sys.argv))
     elif cmd in ('retry', 'ack', 'pause', 'resume', 'postprocess'):

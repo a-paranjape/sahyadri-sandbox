@@ -255,6 +255,25 @@ Why (20–22 Nov 2026, pawna 2048³ r3, r4, r5): the nodes ran with 2–8 GB of 
 the drains' NFS writes hung (`wait_on_commit`) on all three nodes, 1–2 days of snapshots stayed on the local disks,
 and r5's simulation hung for 29 h. None of it was visible on the page.
 
+### Email and notifications (from a Mac)
+
+pawna cannot deliver mail, so a Mac asks the manager every 10 minutes over ssh and sends the message itself:
+`mac_alerts.py` (launchd job `local.sahyadri-alerts`; macOS notification, and email through the Mail app).
+
+```bash
+/usr/bin/python3 tools/sahyadri_manager/mac_alerts.py --install you@example.org   # --test, --dry-run, --uninstall
+```
+
+`manager.py alerts` prints the current problems as JSON: nodes bad or down in the node check (several at once: `/user` or
+`/storage` stuck), failed stages that the manager does not retry itself, the watchdog alerts `sim_stalled`,
+`drain_stalled`, `drain_direct` and `swap`, free space of this host's file systems below `alert_free_tb` (15 and 5 TB, as
+in `df`), PBS or the manager not answering. The Mac adds "pawna does not answer". One message when a problem starts, one
+when it clears (two checks without it); a single bad node, and a manager or pawna that does not answer, must be seen
+twice. The texts hold only run and node names, job numbers and disk figures. Limits: nothing is sent while the Mac
+sleeps or is offline; the node check runs every `node_probe_min` minutes (10 on pawna since 2 Jan 2027, for these
+alerts). The address is only in `~/.sahyadri_alerts/config.json` on the Mac. After changing `mac_alerts.py`, install it
+again (launchd runs the copy in `~/.sahyadri_alerts`). Tests: `test_alerts.py`.
+
 ## Restarts after a crash (rewinds)
 
 A simulation restarted from the checkpoint of step K (`--restart latest` = the newest `checkpoints/*.chk`, whose
