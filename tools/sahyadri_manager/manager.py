@@ -804,6 +804,9 @@ def set_queue_state(path, site, q, state):
     os.replace(tmp, path)
 
 
+QUOTA_RETRY_S = 600      # s before qsub is asked again after a per-user limit refused a job
+
+
 class MaintWait(Exception):
     """A submission refused because of a maintenance window of the site (the message says which and why)."""
 
@@ -814,6 +817,16 @@ class SalvageWait(MaintWait):
 
 class NodeWait(MaintWait):
     """A submission held back: bad nodes are usable in PBS and no healthy node has room for the job now."""
+
+
+class QuotaWait(MaintWait):
+    """qsub refused the job because our running and waiting jobs already fill a per-user limit of the site's PBS."""
+
+
+def quota_refusal(text):
+    """The line of qsub's output ``text`` that says a PBS limit on our jobs is reached (swarm: 384 cores running or
+    waiting per user, "would exceed per-user limit on resource ncpus in complex"), or None for any other error."""
+    return next((x.strip() for x in text.splitlines() if re.search(r'would exceed\b.*\blimit', x)), None)
 
 
 def parse_when(text):
@@ -1448,8 +1461,13 @@ class Run:
         Archive stages run as a copy process on the head node instead (``start_pull``). A remote run is submitted
         with ``submit_pipeline.sh`` on its site's login node over ssh after a budget check; a local run with
         ``submit_pipeline.sh`` here. ``extra`` are extra arguments of submit_pipeline.sh, ``what`` a description
-        for the history.
+        for the history. When qsub refuses the job because a per-user limit of the site is full, QuotaWait is
+        raised: not a failure, the job is submitted at a later pass (qsub is asked again after ``QUOTA_RETRY_S``).
         """
+        q = getattr(self, 'quota', None)
+        if q and q[0] == stages and now() < q[1]:
+            raise QuotaWait(q[2])
+        self.quota = None
         if Run.GATE:      # maintenance windows: refused (MaintWait) or the wall time cut to the window's start
             cap = Run.GATE(self, stages, what)
             if cap:
@@ -1498,6 +1516,12 @@ class Run:
                 self.ms['submitted'].append(dict(job=jid, stage=st, t=now(), partial=True))
             if ids:
                 self.save()
+            why = quota_refusal(r.stdout + '\n' + r.stderr)
+            if why and not ids:
+                msg = ('%s waits for room on %s: our jobs there fill its limit per user (%s); it is submitted when some of '
+                       'them have ended' % (stages, psite, why))
+                self.quota = (stages, now() + QUOTA_RETRY_S, msg)
+                raise QuotaWait(msg)
             raise RuntimeError('submit %s failed (rc %d): %s %s' % (stages, r.returncode, r.stdout[-500:], r.stderr[-500:]))
         for st, jid in ids:
             rec = dict(job=jid, stage=st, t=now())

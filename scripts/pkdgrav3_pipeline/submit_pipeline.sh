@@ -47,7 +47,9 @@ HERE=$(dirname "$(readlink -f "$0")")
 set -a; source "$CONF"; set +a
 if [ -n "$QOVR" ]; then PBS_QUEUE=$QOVR; fi
 if [ "$POVR" != - ]; then PBS_PROJECT=$POVR; fi
-[ "$NPART" -le 512 ] || echo "WARNING: NPART=$NPART > 512: runs above 512^3 need approval before submission"
+case ",$STAGES," in *,sim,*)   # a reminder for submissions by hand; nothing is refused
+  [ "$NPART" -le 512 ] || echo "NOTE: NPART=$NPART > 512: simulations above 512^3 need approval before submission" ;;
+esac
 mkdir -p "$LOGS"
 QSUB=$(command -v qsub || echo /opt/pbs/bin/qsub)
 RUN=$(echo "$STEM" | tr / _)_r$REAL

@@ -105,6 +105,8 @@ Runs on another site (cfg sites.<name>: pegasus, swarm; run.conf written there b
 - [`class MaintWait`](#class-maintwait) - A submission refused because of a maintenance window of the site (the message says which and why).
 - [`class SalvageWait`](#class-salvagewait) - A Rockstar retry waits for the rescue of the failed batch's finished snapshots (Manager.rs\_salvage).
 - [`class NodeWait`](#class-nodewait) - A submission held back: bad nodes are usable in PBS and no healthy node has room for the job now.
+- [`class QuotaWait`](#class-quotawait) - qsub refused the job because our running and waiting jobs already fill a per-user limit of the site's PBS.
+- [`quota_refusal`](#quota_refusal) - The line of qsub's output `text` that says a PBS limit on our jobs is reached (swarm: 384 cores running or waiting per user, "would exceed per-user limit on resource ncpus in complex"), or None for any other error.
 - [`parse_when`](#parse_when) - `YYYY-MM-DDTHH:MM` (or with a space or `_` instead of `T`; local time) -&gt; epoch seconds.
 - [`read_maint`](#read_maint) - maintenance.txt -&gt; ({site: [dict(start, end, note, lineno)] sorted by start}, [errors]).
 - [`set_maint`](#set_maint) - Add a window `site start end` to maintenance.txt, or (`start` None) remove all lines of `site`.
@@ -554,6 +556,23 @@ class NodeWait(MaintWait)
 
 A submission held back: bad nodes are usable in PBS and no healthy node has room for the job now.
 
+## class QuotaWait
+
+```python
+class QuotaWait(MaintWait)
+```
+
+qsub refused the job because our running and waiting jobs already fill a per-user limit of the site's PBS.
+
+## quota_refusal
+
+```python
+quota_refusal(text)
+```
+
+The line of qsub's output `text` that says a PBS limit on our jobs is reached (swarm: 384 cores running or
+waiting per user, "would exceed per-user limit on resource ncpus in complex"), or None for any other error.
+
 ## parse_when
 
 ```python
@@ -862,7 +881,8 @@ Submit pipeline `stages` (comma separated) of this run; returns the new job ids.
 Archive stages run as a copy process on the head node instead (`start_pull`). A remote run is submitted
 with `submit_pipeline.sh` on its site's login node over ssh after a budget check; a local run with
 `submit_pipeline.sh` here. `extra` are extra arguments of submit\_pipeline.sh, `what` a description
-for the history.
+for the history. When qsub refuses the job because a per-user limit of the site is full, QuotaWait is
+raised: not a failure, the job is submitted at a later pass (qsub is asked again after `QUOTA_RETRY_S`).
 
 ### Run.start_pull
 
