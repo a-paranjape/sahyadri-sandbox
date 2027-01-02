@@ -1009,7 +1009,7 @@ ARCHIVE_FILE_MODE=0444; ARCHIVE_DIR_MODE=0555   # read-only for everyone once ch
 
 # manager (tools/sahyadri_manager): Rockstar in batches while the simulation runs
 RS_BATCH=%(rs_batch)d              # 0: one Rockstar job after the simulation
-RS_BATCH_MIN=10         # snapshots per batch while the simulation runs (the last batch takes what is left)
+RS_BATCH_MIN=10         # snapshots per batch while the simulation runs (the last ones take what is left, in batches that fit on the node's disk: RS_BATCH_MAX)
 
 STEM=%(stem)s
 REAL=%(r)d

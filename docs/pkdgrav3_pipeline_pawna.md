@@ -1074,7 +1074,7 @@ after the previous one succeeded.
 | Stage | What it does | When |
 |---|---|---|
 | sim | pkdgrav3, 101 outputs as `.pkc` (subsamples 1,3,5,9,10,12,15,20,25 %), potential at z ≤ 0.5, checkpoints every `SIM_CHECK_INTERVAL` steps | restarts from the newest checkpoint after each wall time (manager, up to `max_sim_restarts`) |
-| rockstar | halo finding on all outputs | in batches of ≥ `RS_BATCH_MIN` (10) snapshots while the simulation runs |
+| rockstar | halo finding on all outputs | in batches of ≥ `RS_BATCH_MIN` (10) snapshots while the simulation runs, at most what the node's local disk holds (20 at 2048^3; `RS_BATCH_MAX`) |
 | ctrees | consistent-trees with `CT_BOX_DIVISIONS=5` (125 tree files `tree_<i>_<j>_<k>.dat`), `out_<snap>.trees`; Rockstar intermediate files deleted (`CLEAN_ROCKSTAR=1`) | after the simulation and the last Rockstar batch |
 | vahc | `.vahc` (environment, tidal and Hessian eigenvalues, b1), `.tens`, `.vpot` (outputs with the potential), `.pk` (matter and halo P(k)), on a `PP_GRID`=1024 density grid from all particles, `PP_NPROC`=3 snapshots at a time, written binary (`PP_BINARY=1`) | after ctrees |
 | fits | `compressed/out_<snap>_{basic,extended,vahc,tens}.fits.gz`; the 125 tree files merged into one `trees/tree_0_0_0.fits.gz` (+ `locations`, `forests`); then `check_compressed_halos.py` compares every FITS column with the catalogues, row by row, `FITS_CHECK_NPROC`=4 snapshots at a time | after vahc |

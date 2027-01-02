@@ -43,7 +43,8 @@ manager.json written here; nothing is lost when the manager stops, it catches up
     the scratch space allow, by priority then age, not before its --at time; a simulation that stops cleanly at its
     wall time is queued again to restart from its newest checkpoint (at most max_sim_restarts times)
   * Rockstar in batches (RS_BATCH=1): when RS_BATCH_MIN consecutive snapshots after the last batch are ready, or the
-    simulation has finished, one batch job; at most MAX_ROCKSTAR Rockstar jobs over all runs (default 1), taken in
+    simulation has finished, one batch job, of at most as many snapshots as the node's local disk holds
+    (rs_batch_cap: RS_BATCH_MAX, or rs_local_gb / 65 GB per 2048^3 snapshot); at most MAX_ROCKSTAR Rockstar jobs over all runs (default 1), taken in
     turn between runs (the run whose next ready snapshot has waited longest goes first)
   * then ctrees -> vahc -> fits -> verify (one chain, afterok), then archive (copy, check, read-only) automatically,
     as a process on this head node (archive_on_head, default on: /storage at ~430 MB/s from here against ~25-30 MB/s
@@ -114,6 +115,7 @@ Runs on another site (cfg sites.<name>: pegasus, swarm; run.conf written there b
 - [`later_rs_jobs`](#later_rs_jobs) - Rockstar jobs in `D` (derive) with a higher PBS id than `job` that have started: they wrote the halo directory after it. PBS ids only grow, so no clock is compared (node clocks differ: pawna 2-10 s, pride up to ~8 min).
 - [`pid_alive`](#pid_alive) - Is process `pid` running (and, with `word`, is it in its command line: a reused pid is not)?
 - [`site_cfg`](#site_cfg) - Limits of a site: the top-level ones for this host (pawna), sites.&lt;name&gt; for the others.
+- [`rs_batch_cap`](#rs_batch_cap) - Most snapshots one Rockstar batch may have, or None for no limit. Rockstar keeps its halo files on the node's local disk until the batch ends (RS\_LOCAL\_OUT=1 on one node). pawna node4, 2 Jan 2027: the 31 snapshots 70-100 of r15 filled the 1.5 TB disk at the 30th and the job hung. `RS_BATCH_MAX` in run.conf sets the number (0: no limit); otherwise it is `rs_local_gb` (default 1300; also under sites.&lt;name&gt;) over 65 GB per 2048^3 snapshot, the estimate of the node check (pipeline\_env.sh): 20 at 2048^3.
 - [`mirror_conf`](#mirror_conf) - Fetch a remote run.conf and write its mirror config here; returns the mirror config's path.
 - [`refresh_mirror_conf`](#refresh_mirror_conf) - The local part of a mirror config (after the '# ---- mirror' line): SANDBOX and CODES of this manager's install, so archive pulls run the code the manager runs (configs written by an older install pointed elsewhere).
 - [`sync_site`](#sync_site) - rsync the small files of the site's runs into its mirror (from the data node). rc 23/24 (some files absent, e.g. before the simulation starts) is normal.
@@ -639,6 +641,18 @@ site_cfg(cfg, site)
 ```
 
 Limits of a site: the top-level ones for this host (pawna), sites.&lt;name&gt; for the others.
+
+## rs_batch_cap
+
+```python
+rs_batch_cap(E, cfg, site=LOCAL)
+```
+
+Most snapshots one Rockstar batch may have, or None for no limit. Rockstar keeps its halo files on the node's
+local disk until the batch ends (RS\_LOCAL\_OUT=1 on one node). pawna node4, 2 Jan 2027: the 31 snapshots 70-100 of
+r15 filled the 1.5 TB disk at the 30th and the job hung. `RS_BATCH_MAX` in run.conf sets the number (0: no
+limit); otherwise it is `rs_local_gb` (default 1300; also under sites.&lt;name&gt;) over 65 GB per 2048^3 snapshot,
+the estimate of the node check (pipeline\_env.sh): 20 at 2048^3.
 
 ## mirror_conf
 

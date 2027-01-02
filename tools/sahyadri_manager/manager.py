@@ -37,7 +37,8 @@ manager.json written here; nothing is lost when the manager stops, it catches up
     the scratch space allow, by priority then age, not before its --at time; a simulation that stops cleanly at its
     wall time is queued again to restart from its newest checkpoint (at most max_sim_restarts times)
   * Rockstar in batches (RS_BATCH=1): when RS_BATCH_MIN consecutive snapshots after the last batch are ready, or the
-    simulation has finished, one batch job; at most MAX_ROCKSTAR Rockstar jobs over all runs (default 1), taken in
+    simulation has finished, one batch job, of at most as many snapshots as the node's local disk holds
+    (rs_batch_cap: RS_BATCH_MAX, or rs_local_gb / 65 GB per 2048^3 snapshot); at most MAX_ROCKSTAR Rockstar jobs over all runs (default 1), taken in
     turn between runs (the run whose next ready snapshot has waited longest goes first)
   * then ctrees -> vahc -> fits -> verify (one chain, afterok), then archive (copy, check, read-only) automatically,
     as a process on this head node (archive_on_head, default on: /storage at ~430 MB/s from here against ~25-30 MB/s
@@ -146,6 +147,9 @@ DEFAULT_CFG = dict(runs=[], heartbeat_s=1800, max_rockstar=1, lost_grace_s=180, 
                    # node's local disk to the halo directory (rs_salvage.py on the site's head/login node, not on
                    # the node: its NFS client may be what hung), so the rerun continues; 0 = off
                    rs_salvage=1, rs_salvage_max_h=6,
+                   # local disk (GB) a Rockstar batch may plan to use, at 65 GB per 2048^3 snapshot (rs_batch_cap);
+                   # also under sites.<name>; 0 = no limit
+                   rs_local_gb=1300,
                    scratch_root='/user/shadab/sahyadri_scratch',
                    sites=dict(pegasus=dict(login='calam.shadab@pegasus.iucaa.in', data='calam.shadab@data.iucaa.in',
                                            scratch_root='/data/project/hpc2502016/shadab/sahyadri_scratch',
@@ -937,6 +941,22 @@ def site_cfg(cfg, site):
     if site == LOCAL:
         return cfg
     return cfg['sites'][site]
+
+
+def rs_batch_cap(E, cfg, site=LOCAL):
+    """Most snapshots one Rockstar batch may have, or None for no limit. Rockstar keeps its halo files on the node's
+    local disk until the batch ends (RS_LOCAL_OUT=1 on one node). pawna node4, 2 Jan 2027: the 31 snapshots 70-100 of
+    r15 filled the 1.5 TB disk at the 30th and the job hung. ``RS_BATCH_MAX`` in run.conf sets the number (0: no
+    limit); otherwise it is ``rs_local_gb`` (default 1300; also under sites.<name>) over 65 GB per 2048^3 snapshot,
+    the estimate of the node check (pipeline_env.sh): 20 at 2048^3."""
+    if str(E.get('RS_LOCAL_OUT', '1')) == '0' or int(float(E.get('RS_NODES') or 1)) > 1:
+        return None                            # Rockstar writes to the halo directory itself
+    if E.get('RS_BATCH_MAX') not in (None, ''):
+        return int(E['RS_BATCH_MAX']) or None
+    gb = float(site_cfg(cfg, site).get('rs_local_gb', cfg.get('rs_local_gb', 1300)) or 0)
+    if gb <= 0:
+        return None
+    return max(1, int(gb / (65 * (float(E.get('NPART') or 2048) / 2048) ** 3)))
 
 
 def mirror_conf(cfg, site, remote_conf):
@@ -3289,7 +3309,7 @@ class Manager:
                 if k >= nmin or D['sim_done']:          # after the simulation: whatever is left
                     if active_rs >= int(PC.get('max_rockstar', 1)) or not self.pbs_room(PS):
                         return 0
-                    last = first + k - 1
+                    last = first + min(k, rs_batch_cap(E, self.cfg, PS) or k) - 1
                     run.submit('rockstar', ['--rs-snaps', '%d-%d' % (first, last)], dict(first=first, last=last))
                     self.took(PS)
                     return 1

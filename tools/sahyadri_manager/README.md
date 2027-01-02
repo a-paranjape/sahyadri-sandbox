@@ -355,8 +355,8 @@ budget are agreed; the user's monthly budget is the account's own, the project b
 | When | Action |
 |---|---|
 | you press *Submit simulation*, or the queue submits a scheduled run | `submit_pipeline.sh --stages sim`; *Restart from checkpoint* = `--restart latest` |
-| `RS_BATCH_MIN` consecutive snapshots after the last Rockstar batch are ready | Rockstar batch `--rs-snaps A-B` (at most `max_rockstar` Rockstar jobs over all runs, default 1) |
-| simulation finished | Rockstar batch with all the remaining snapshots |
+| `RS_BATCH_MIN` consecutive snapshots after the last Rockstar batch are ready | Rockstar batch `--rs-snaps A-B` (at most `max_rockstar` Rockstar jobs over all runs, default 1). A batch has at most as many snapshots as fit on the node's local disk: `rs_local_gb` (config, default 1300; 0 = no limit) over 65 GB per 2048^3 snapshot, so 20 at 2048^3; `RS_BATCH_MAX` in `run.conf` sets the number directly. The retry of a failed batch keeps its range |
+| simulation finished | Rockstar batches with all the remaining snapshots (same limit, one after the other) |
 | Rockstar covers every snapshot | `ctrees → vahc → fits → verify` (one afterok chain); with `HALO_FORMAT=parquet` the page, `manager.py status` and the PBS job name say `parquet` for the fits stage, which then writes only Parquet (`both`: `fits + parquet`). Events, logs (`fits.*.log`), `--stages` and `postprocess` keep the name `fits` |
 | verify passed | `archive` |
 | archive passed | waits: *Move scratch data to the trash* (button) |
